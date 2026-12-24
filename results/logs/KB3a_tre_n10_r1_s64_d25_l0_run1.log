@@ -1,0 +1,141 @@
+12:24:27.725 đang nghe ở cổng 9034, có 200 tài khoản
+12:24:28.023 kết nối mới từ 10.0.0.2:40832, tổng 1 kết nối
+12:24:28.023 10.0.0.2:40832 đăng nhập là bot0 (admin)
+12:24:28.124 kết nối mới từ 10.0.0.2:40848, tổng 2 kết nối
+12:24:28.125 10.0.0.2:40848 đăng nhập là bot1 (user)
+12:24:28.226 kết nối mới từ 10.0.0.2:40860, tổng 3 kết nối
+12:24:28.226 10.0.0.2:40860 đăng nhập là bot2 (user)
+12:24:28.327 kết nối mới từ 10.0.0.2:40872, tổng 4 kết nối
+12:24:28.328 10.0.0.2:40872 đăng nhập là bot3 (user)
+12:24:28.429 kết nối mới từ 10.0.0.2:40878, tổng 5 kết nối
+12:24:28.429 10.0.0.2:40878 đăng nhập là bot4 (user)
+12:24:28.530 kết nối mới từ 10.0.0.2:40886, tổng 6 kết nối
+12:24:28.531 10.0.0.2:40886 đăng nhập là bot5 (user)
+12:24:28.632 kết nối mới từ 10.0.0.2:40902, tổng 7 kết nối
+12:24:28.632 10.0.0.2:40902 đăng nhập là bot6 (user)
+12:24:28.733 kết nối mới từ 10.0.0.2:40904, tổng 8 kết nối
+12:24:28.733 10.0.0.2:40904 đăng nhập là bot7 (user)
+12:24:28.835 kết nối mới từ 10.0.0.2:40916, tổng 9 kết nối
+12:24:28.835 10.0.0.2:40916 đăng nhập là bot8 (user)
+12:24:28.936 kết nối mới từ 10.0.0.2:40922, tổng 10 kết nối
+12:24:28.936 10.0.0.2:40922 đăng nhập là bot9 (user)
+12:24:30.015 bot2 -> nhóm: 64 byte
+12:24:30.123 bot0 -> nhóm: 64 byte
+12:24:30.162 bot6 -> nhóm: 64 byte
+12:24:30.222 bot3 -> nhóm: 64 byte
+12:24:30.292 bot5 -> nhóm: 64 byte
+12:24:30.479 bot7 -> nhóm: 64 byte
+12:24:30.759 bot8 -> nhóm: 64 byte
+12:24:30.825 bot1 -> nhóm: 64 byte
+12:24:30.946 bot9 -> nhóm: 64 byte
+12:24:30.982 bot4 -> nhóm: 64 byte
+12:24:31.014 bot2 -> nhóm: 64 byte
+12:24:31.123 bot0 -> nhóm: 64 byte
+12:24:31.162 bot6 -> nhóm: 64 byte
+12:24:31.222 bot3 -> nhóm: 64 byte
+12:24:31.292 bot5 -> nhóm: 64 byte
+12:24:31.479 bot7 -> nhóm: 64 byte
+12:24:31.760 bot8 -> nhóm: 64 byte
+12:24:31.825 bot1 -> nhóm: 64 byte
+12:24:31.946 bot9 -> nhóm: 64 byte
+12:24:31.981 bot4 -> nhóm: 64 byte
+12:24:32.014 bot2 -> nhóm: 64 byte
+12:24:32.123 bot0 -> nhóm: 64 byte
+12:24:32.162 bot6 -> nhóm: 64 byte
+12:24:32.222 bot3 -> nhóm: 64 byte
+12:24:32.292 bot5 -> nhóm: 64 byte
+12:24:32.479 bot7 -> nhóm: 64 byte
+12:24:32.759 bot8 -> nhóm: 64 byte
+12:24:32.825 bot1 -> nhóm: 64 byte
+12:24:32.946 bot9 -> nhóm: 64 byte
+12:24:32.981 bot4 -> nhóm: 64 byte
+12:24:33.014 bot2 -> nhóm: 64 byte
+12:24:33.123 bot0 -> nhóm: 64 byte
+12:24:33.162 bot6 -> nhóm: 64 byte
+12:24:33.222 bot3 -> nhóm: 64 byte
+12:24:33.292 bot5 -> nhóm: 64 byte
+12:24:33.479 bot7 -> nhóm: 64 byte
+12:24:33.760 bot8 -> nhóm: 64 byte
+12:24:33.825 bot1 -> nhóm: 64 byte
+12:24:33.946 bot9 -> nhóm: 64 byte
+12:24:33.982 bot4 -> nhóm: 64 byte
+12:24:34.014 bot2 -> nhóm: 64 byte
+12:24:34.123 bot0 -> nhóm: 64 byte
+12:24:34.162 bot6 -> nhóm: 64 byte
+12:24:34.222 bot3 -> nhóm: 64 byte
+12:24:34.292 bot5 -> nhóm: 64 byte
+12:24:34.479 bot7 -> nhóm: 64 byte
+12:24:34.759 bot8 -> nhóm: 64 byte
+12:24:34.825 bot1 -> nhóm: 64 byte
+12:24:34.946 bot9 -> nhóm: 64 byte
+12:24:34.982 bot4 -> nhóm: 64 byte
+12:24:35.014 bot2 -> nhóm: 64 byte
+12:24:35.123 bot0 -> nhóm: 64 byte
+12:24:35.162 bot6 -> nhóm: 64 byte
+12:24:35.222 bot3 -> nhóm: 64 byte
+12:24:35.292 bot5 -> nhóm: 64 byte
+12:24:35.479 bot7 -> nhóm: 64 byte
+12:24:35.760 bot8 -> nhóm: 64 byte
+12:24:35.825 bot1 -> nhóm: 64 byte
+12:24:35.946 bot9 -> nhóm: 64 byte
+12:24:35.981 bot4 -> nhóm: 64 byte
+12:24:36.014 bot2 -> nhóm: 64 byte
+12:24:36.123 bot0 -> nhóm: 64 byte
+12:24:36.162 bot6 -> nhóm: 64 byte
+12:24:36.222 bot3 -> nhóm: 64 byte
+12:24:36.292 bot5 -> nhóm: 64 byte
+12:24:36.479 bot7 -> nhóm: 64 byte
+12:24:36.760 bot8 -> nhóm: 64 byte
+12:24:36.825 bot1 -> nhóm: 64 byte
+12:24:36.946 bot9 -> nhóm: 64 byte
+12:24:36.982 bot4 -> nhóm: 64 byte
+12:24:37.014 bot2 -> nhóm: 64 byte
+12:24:37.123 bot0 -> nhóm: 64 byte
+12:24:37.162 bot6 -> nhóm: 64 byte
+12:24:37.222 bot3 -> nhóm: 64 byte
+12:24:37.292 bot5 -> nhóm: 64 byte
+12:24:37.479 bot7 -> nhóm: 64 byte
+12:24:37.760 bot8 -> nhóm: 64 byte
+12:24:37.825 bot1 -> nhóm: 64 byte
+12:24:37.946 bot9 -> nhóm: 64 byte
+12:24:37.981 bot4 -> nhóm: 64 byte
+12:24:38.014 bot2 -> nhóm: 64 byte
+12:24:38.123 bot0 -> nhóm: 64 byte
+12:24:38.162 bot6 -> nhóm: 64 byte
+12:24:38.222 bot3 -> nhóm: 64 byte
+12:24:38.292 bot5 -> nhóm: 64 byte
+12:24:38.479 bot7 -> nhóm: 64 byte
+12:24:38.759 bot8 -> nhóm: 64 byte
+12:24:38.825 bot1 -> nhóm: 64 byte
+12:24:38.946 bot9 -> nhóm: 64 byte
+12:24:38.982 bot4 -> nhóm: 64 byte
+12:24:39.014 bot2 -> nhóm: 64 byte
+12:24:39.123 bot0 -> nhóm: 64 byte
+12:24:39.162 bot6 -> nhóm: 64 byte
+12:24:39.222 bot3 -> nhóm: 64 byte
+12:24:39.292 bot5 -> nhóm: 64 byte
+12:24:39.479 bot7 -> nhóm: 64 byte
+12:24:39.760 bot8 -> nhóm: 64 byte
+12:24:39.825 bot1 -> nhóm: 64 byte
+12:24:39.946 bot9 -> nhóm: 64 byte
+12:24:39.982 bot4 -> nhóm: 64 byte
+12:24:40.014 bot2 -> nhóm: 64 byte
+12:24:40.123 bot0 -> nhóm: 64 byte
+12:24:40.162 bot6 -> nhóm: 64 byte
+12:24:40.222 bot3 -> nhóm: 64 byte
+12:24:40.292 bot5 -> nhóm: 64 byte
+12:24:40.479 bot7 -> nhóm: 64 byte
+12:24:40.759 bot8 -> nhóm: 64 byte
+12:24:40.825 bot1 -> nhóm: 64 byte
+12:24:40.946 bot9 -> nhóm: 64 byte
+12:24:40.981 bot4 -> nhóm: 64 byte
+12:24:41.014 bot2 -> nhóm: 64 byte
+12:24:41.123 bot0 -> nhóm: 64 byte
+12:24:41.162 bot6 -> nhóm: 64 byte
+12:24:41.222 bot3 -> nhóm: 64 byte
+12:24:41.292 bot5 -> nhóm: 64 byte
+12:24:41.479 bot7 -> nhóm: 64 byte
+12:24:41.759 bot8 -> nhóm: 64 byte
+12:24:41.825 bot1 -> nhóm: 64 byte
+12:24:41.946 bot9 -> nhóm: 64 byte
+12:24:41.981 bot4 -> nhóm: 64 byte

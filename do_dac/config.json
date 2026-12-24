@@ -1,0 +1,16 @@
+{
+  "ghi_chu": "delay_ms và loss_pct áp cho MỖI CHIỀU của đường truyền. Mỗi tin đi 2 chặng: A -> server -> B.",
+  "runs": 5,
+  "warmup_s": 2,
+  "duration_s": 10,
+  "deadline_s": 5,
+  "baseline": {"clients": 10, "size": 64, "rate": 1, "delay_ms": 0, "loss_pct": 0},
+  "scenarios": {
+    "KB1a_so_client": [{"clients": 2}, {"clients": 10}, {"clients": 50}, {"clients": 100}, {"clients": 200}],
+    "KB1b_toc_do_gui": [{"clients": 100, "rate": 1}, {"clients": 100, "rate": 2}, {"clients": 100, "rate": 5}, {"clients": 100, "rate": 10}, {"clients": 100, "rate": 20}],
+    "KB2_co_tin":  [{"size": 64}, {"size": 256}, {"size": 1024}, {"size": 4096}],
+    "KB3a_tre":    [{"delay_ms": 0}, {"delay_ms": 25}, {"delay_ms": 50}, {"delay_ms": 100}],
+    "KB3b_mat_goi": [{"delay_ms": 25, "loss_pct": 0}, {"delay_ms": 25, "loss_pct": 1}, {"delay_ms": 25, "loss_pct": 5}]
+  },
+  "KB4_mat_ket_noi": ["client_bi_kill", "client_bi_treo", "server_chet_3s", "dut_mang_2s", "dut_mang_15s"]
+}
