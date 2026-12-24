@@ -3,6 +3,7 @@ server.py -- server chat nhiều người, 1 luồng, dùng select() (Beej mục
 
 Chạy:  python server.py                 (dừng: Ctrl-C)
        python server.py --port 5000     đổi cổng
+       python server.py --trace         in từng bước của socket (để demo, tắt khi đo tốc độ)
 """
 import argparse
 import os
@@ -23,8 +24,9 @@ MAX_OUTBUF = 1024 * 1024        # client để dồn quá 1 MB chưa nhận thì
 class Client:
     """Trạng thái của một kết nối."""
 
-    def __init__(self, addr):
+    def __init__(self, addr, number):
         self.addr = addr
+        self.number = number                # số hiệu socket do hệ điều hành cấp, dùng cho --trace
         self.name = ""                      # rỗng = CHƯA đăng nhập
         self.role = ""                      # "user" hoặc "admin"
         self.reader = PacketReader()        # byte nhận được, chờ ghép thành gói
@@ -38,11 +40,26 @@ class Client:
 
 clients = {}        # socket -> Client. Đây là bảng "socket nào là của ai".
 accounts = None     # Accounts, tạo trong main()
+tracing = False     # True khi chạy với --trace
 
 
 def log(text):
     now = time.time()
     print(f"{time.strftime('%H:%M:%S', time.localtime(now))}.{int(now * 1000) % 1000:03d} {text}")
+
+
+# ---------- Trace: cho thấy socket đang làm gì ----------
+# Chỉ in số byte và loại tin, KHÔNG in nội dung hay mật khẩu.
+# Bỏ qua PING/PONG, nếu không cứ 2 giây mỗi client lại in thêm mấy dòng.
+
+TYPE_NAMES = {REGISTER: "REGISTER", LOGIN: "LOGIN", MSG: "MSG", PM: "PM", LIST: "LIST",
+              KICK: "KICK", PING: "PING"}
+HEARTBEAT = (pack(PING), pack(PONG))
+
+
+def trace(step, text):
+    if tracing:
+        log(f"[{step}]".ljust(9) + text)
 
 
 # ---------- Gửi ----------
@@ -75,6 +92,8 @@ def flush(sock):
     except OSError as e:
         drop_client(sock, f"lỗi gửi: {e}")
         return
+    if tracing and client.outbuf not in HEARTBEAT:
+        trace("SEND", f"socket #{client.number} ({client}): {sent} byte")
     del client.outbuf[:sent]
     if client.closing and not client.outbuf:
         drop_client(sock, "server chủ động đóng")
@@ -146,6 +165,7 @@ def do_login(client, name, password):
 
     log(f"{client} đăng nhập là {name} ({role})")
     client.name, client.role = name, role       # từ đây, socket này LÀ của name
+    trace("LOGIN", f"socket #{client.number} là của {name}")
     send(client, WELCOME, name, role)
     if old is None:
         broadcast(NOTICE, f"{name} đã vào phòng", exclude=client)
@@ -156,6 +176,9 @@ def do_msg(client, text):
         send(client, ERROR, *BAD_TEXT)
         return
     log(f"{client} -> nhóm: {len(text.encode('utf-8'))} byte")
+    if tracing:
+        targets = [f"#{c.number} ({c})" for c in clients.values() if c.name and c is not client]
+        trace("ROUTE", f"{client} -> nhóm: dùng socket {', '.join(targets) or '(không có ai)'}")
     # Người gửi do server điền, client không tự khai được nên không mạo danh được.
     broadcast(CHAT, client.name, text, exclude=client)
 
@@ -168,6 +191,7 @@ def do_pm(client, to, text):
         send(client, ERROR, "USER_OFFLINE", f"{to} không online, tin chưa được gửi")
     else:
         log(f"{client} -> {to}: {len(text.encode('utf-8'))} byte")
+        trace("ROUTE", f"{client} -> {to}: dùng socket #{target.number}")
         send(target, PRIVATE, client.name, text)
         send(client, OK, f"đã chuyển tin cho {to}")
 
@@ -253,14 +277,16 @@ def handle_new_connection(listener):
     sock.setblocking(False)
     # Tắt thuật toán Nagle: gửi tin nhỏ đi ngay, không đợi gom thêm hay đợi ACK.
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    clients[sock] = Client(addr)
+    clients[sock] = client = Client(addr, sock.fileno())
     log(f"kết nối mới từ {addr[0]}:{addr[1]}, tổng {len(clients)} kết nối")
+    trace("ACCEPT", f"tạo socket #{client.number} dành riêng cho {client}")
 
 
 def drop_client(sock, reason):
     """Đóng một kết nối và báo cho những người còn lại."""
     client = clients.pop(sock)
     sock.close()
+    trace("CLOSE", f"socket #{client.number} ({client})")
     log(f"{client} ngắt kết nối: {reason}, còn {len(clients)} kết nối")
     if client.name:
         broadcast(NOTICE, f"{client.name} đã rời phòng")
@@ -282,10 +308,15 @@ def handle_client_data(sock):
         return                                  # đang bị đuổi, không xử lý lệnh nữa
 
     client.last_seen = time.monotonic()
+    if tracing and data not in HEARTBEAT:
+        trace("RECV", f"socket #{client.number} ({client}): {len(data)} byte")
     client.reader.feed(data)
     try:
         # Một lần recv() có thể chứa 0, 1 hoặc nhiều gói hoàn chỉnh.
         while (packet := client.reader.next_packet()) is not None:
+            if tracing and packet[0] != PING:
+                trace("UNPACK", f"tách được 1 gói {TYPE_NAMES.get(packet[0], packet[0])}, "
+                                f"{len(packet[1])} trường")
             handle_packet(client, *packet)
     except ValueError as e:
         drop_client(sock, f"gói tin sai định dạng: {e}")
@@ -302,19 +333,22 @@ def drop_dead_clients():
 
 
 def main():
-    global accounts
+    global accounts, tracing
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description="Server chat")
     parser.add_argument("--host", default="", help="mặc định: nghe trên mọi card mạng")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--accounts", default=os.path.join(here, "users.json"))
+    parser.add_argument("--trace", action="store_true", help="in từng bước của socket")
     args = parser.parse_args()
+    tracing = args.trace
 
     # Để log tiếng Việt và hiện ngay, kể cả khi ghi ra file.
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     accounts = Accounts(args.accounts)
     listener = make_listener(args.host, args.port)
     log(f"đang nghe ở cổng {args.port}, có {len(accounts.users)} tài khoản")
+    trace("LISTEN", f"socket #{listener.fileno()} chỉ để chờ kết nối mới")
 
     while True:
         # Ngủ tới khi có socket đọc được, hoặc socket đang có dữ liệu chờ gửi mà gửi được.
