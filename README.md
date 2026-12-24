@@ -118,7 +118,7 @@ Tham số nằm trong `do_dac/config.json`, dữ liệu ở `results/`, biểu �
 - Chỉ có một server: server dừng thì mọi người mất liên lạc cho tới khi nó chạy lại.
 - Tối đa 500 kết nối và 1000 tài khoản.
 
-## Nguồn tham khảo và khai báo AI
+## Nguồn tham khảo 
 
 - Brian "Beej" Hall, *Beej's Guide to Network Programming*, mục 7.3 (`select()`) và 7.6 (đóng gói dữ liệu).
-- Mã nguồn, bài test và bộ đo được viết với sự hỗ trợ của Claude Code (Anthropic).
+
