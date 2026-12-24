@@ -17,8 +17,8 @@ import time
 
 from accounts import Accounts
 from groups import Groups
-from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
-                    LOGIN, MAX_NAME, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PORT, PRIVATE,
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, DELETE, ERROR, GROUP, GROUPS, KICK, LEAVE,
+                    LIST, LOGIN, MAX_NAME, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PORT, PRIVATE,
                     REGISTER, USERS, WELCOME, PacketReader, pack)
 
 MAX_CLIENTS = 500               # select() trên Windows chỉ theo dõi được 512 socket
@@ -60,7 +60,8 @@ def log(text):
 
 TYPE_NAMES = {REGISTER: "REGISTER", LOGIN: "LOGIN", MSG: "MSG", PM: "PM", LIST: "LIST",
               KICK: "KICK", PING: "PING", GROUPS: "GROUPS", CREATE: "CREATE", ADD: "ADD",
-              LEAVE: "LEAVE", CHAT: "CHAT", PRIVATE: "PRIVATE", NOTICE: "NOTICE"}
+              LEAVE: "LEAVE", DELETE: "DELETE", CHAT: "CHAT", PRIVATE: "PRIVATE",
+              NOTICE: "NOTICE"}
 HEARTBEAT = (pack(PING), pack(PONG))
 
 
@@ -301,6 +302,15 @@ def do_leave(client, group):
                   f"[{group}] {groups.admin(group)} là admin mới")
 
 
+def do_delete(client, group):
+    if not is_admin(client, group):
+        return
+    log(f"{client} xóa nhóm {group}")
+    # Báo trước khi xóa, vì xóa rồi thì không còn biết ai từng ở trong nhóm.
+    send_many(groups.members(group), None, NOTICE, f"[{group}] {client.name} đã xóa nhóm")
+    groups.delete(group)
+
+
 # ---------- Phân quyền ----------
 # Có 4 mức: khách -> đã đăng nhập -> thành viên nhóm -> admin nhóm.
 # Bảng này chặn mức đầu tiên. Hai mức sau tùy từng nhóm nên is_member() và is_admin() lo.
@@ -318,6 +328,7 @@ COMMANDS = {
     ADD:      (do_add,      2, True),
     KICK:     (do_kick,     2, True),
     LEAVE:    (do_leave,    1, True),
+    DELETE:   (do_delete,   1, True),
 }
 
 

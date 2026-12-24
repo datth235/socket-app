@@ -38,6 +38,11 @@ class Groups:
         self.groups[group]["members"].append(name)
         self.save()
 
+    def delete(self, group):
+        """Xóa hẳn nhóm, tên nhóm dùng lại được."""
+        del self.groups[group]
+        self.save()
+
     def remove(self, group, name):
         """Bỏ một người khỏi nhóm.
 

@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 
-from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, DELETE, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
                     LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PING_EVERY, PM, PONG, PORT, PRIVATE,
                     REGISTER, USERS, WELCOME, PacketReader, pack)
 
@@ -140,6 +140,7 @@ Nhóm:
   /add <tên>                   thêm người vào nhóm đang chọn (admin nhóm)
   /kick <tên>                  đuổi người khỏi nhóm đang chọn (admin nhóm)
   /leave                       rời nhóm đang chọn
+  /delete                      xóa nhóm đang chọn (admin nhóm)
 Khác:
   /help  /quit"""
 
@@ -180,6 +181,7 @@ class CommandLine:
         "/add":      (ADD,      1, True),
         "/kick":     (KICK,     1, True),
         "/leave":    (LEAVE,    0, True),
+        "/delete":   (DELETE,   0, True),
     }
 
     def __init__(self, conn):
