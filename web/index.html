@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Socket App</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <span class="brand">Socket App</span>
+    <span class="nav-status" id="status" role="status">Đang kết nối…</span>
+    <span class="nav-user" id="nav-user" hidden>
+      <span id="my-name"></span>
+      <button class="link" id="logout" type="button">Đăng xuất</button>
+    </span>
+  </div>
+</header>
+
+<!-- ========== Trang đăng nhập ========== -->
+<main class="auth" id="page-login" hidden>
+  <h1>Đăng nhập.</h1>
+  <p class="subhead">Vào trò chuyện cùng mọi người.</p>
+  <form id="form-login">
+    <div class="fields">
+      <label>Tên đăng nhập
+        <input name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label>Mật khẩu
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <button class="button" type="submit">Đăng nhập</button>
+  </form>
+  <p class="switch">Chưa có tài khoản? <a href="#dang-ky">Tạo tài khoản</a></p>
+</main>
+
+<!-- ========== Trang đăng ký ========== -->
+<main class="auth" id="page-register" hidden>
+  <h1>Tạo tài khoản.</h1>
+  <p class="subhead">Chỉ cần một cái tên và mật khẩu.</p>
+  <form id="form-register">
+    <div class="fields">
+      <label>Tên đăng nhập
+        <input name="name" autocomplete="username" autocapitalize="none" spellcheck="false"
+               pattern="[\p{L}\p{N}_]+" title="Chỉ gồm chữ, số, dấu _ và không có dấu cách" required>
+      </label>
+      <label>Mật khẩu
+        <input name="password" type="password" autocomplete="new-password" minlength="4" maxlength="64" required>
+      </label>
+      <label>Nhập lại mật khẩu
+        <input name="again" type="password" autocomplete="new-password" required>
+      </label>
+    </div>
+    <p class="hint">Tên gồm chữ, số, dấu _ và không có dấu cách. Mật khẩu dài 4–64 ký tự, đừng dùng lại mật khẩu thật vì ứng dụng chưa mã hóa đường truyền.</p>
+    <p class="form-error" role="alert"></p>
+    <button class="button" type="submit">Tạo tài khoản</button>
+  </form>
+  <p class="switch">Đã có tài khoản? <a href="#dang-nhap">Đăng nhập</a></p>
+</main>
+
+<!-- ========== Trang chính ========== -->
+<main class="home" id="page-home" hidden>
+  <aside class="tile lists">
+    <section>
+      <h2>Bạn bè</h2>
+      <ul id="users"></ul>
+    </section>
+    <section>
+      <div class="list-head">
+        <h2>Nhóm</h2>
+        <button class="link" data-open="dialog-create" type="button">Tạo nhóm</button>
+      </div>
+      <ul id="groups"></ul>
+    </section>
+  </aside>
+
+  <section class="tile welcome" id="welcome">
+    <h1 id="hello"></h1>
+    <p class="subhead" id="summary"></p>
+    <button class="button" data-open="dialog-create" type="button">Tạo nhóm</button>
+  </section>
+
+  <section class="tile chat" id="chat" hidden>
+    <header class="chat-head">
+      <button class="link back" id="back" type="button">Quay lại</button>
+      <div>
+        <h2 id="chat-name"></h2>
+        <p id="chat-info"></p>
+      </div>
+      <button class="link" id="open-members" data-open="dialog-members" type="button">Thành viên</button>
+    </header>
+    <ol class="messages" id="messages" aria-live="polite"></ol>
+    <form class="composer" id="form-message">
+      <input name="text" aria-label="Nội dung tin nhắn" placeholder="Nhập tin nhắn" autocomplete="off">
+      <button class="button" type="submit">Gửi</button>
+    </form>
+  </section>
+</main>
+
+<!-- ========== Hộp thoại ========== -->
+<dialog id="dialog-create">
+  <h2>Tạo nhóm.</h2>
+  <p>Bạn sẽ là admin, có quyền thêm và đưa người khác ra khỏi nhóm.</p>
+  <form id="form-create">
+    <div class="fields">
+      <label>Tên nhóm
+        <input name="group" autocomplete="off" spellcheck="false"
+               pattern="[\p{L}\p{N}_]+" title="Chỉ gồm chữ, số, dấu _ và không có dấu cách" required>
+      </label>
+    </div>
+    <p class="hint">Gồm chữ, số, dấu _ và không có dấu cách.</p>
+    <div class="actions">
+      <button class="button outline" data-close type="button">Hủy</button>
+      <button class="button" type="submit">Tạo nhóm</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialog-members">
+  <h2 id="members-title"></h2>
+  <ul id="members"></ul>
+  <form id="form-add">
+    <select name="name" aria-label="Người cần thêm"></select>
+    <button class="button" type="submit">Thêm</button>
+  </form>
+  <div class="actions">
+    <button class="link danger" id="leave" type="button">Rời nhóm</button>
+    <button class="button outline" data-close type="button">Xong</button>
+  </div>
+</dialog>
+
+<p class="toast" id="toast" role="status" popover="manual"></p>
+
+</body>
+</html>

@@ -1,0 +1,201 @@
+/* Phong cách theo apple.com/vn: nền xám nhạt trên trắng, chữ lớn đậm, nút tròn xanh. */
+
+:root {
+  --text: #1d1d1f;
+  --text-soft: #6e6e73;
+  --tile: #f5f5f7;
+  --line: #d2d2d7;
+  --blue: #0071e3;
+  --blue-text: #0066cc;
+  --red: #c9252d;
+  --green: #248a3d;
+  --nav-height: 44px;
+  --gap: 12px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  background: #fff;
+  color: var(--text);
+  /* SF Pro chỉ có trên máy Apple; Windows dùng Segoe UI. */
+  font: 400 17px/1.47 "SF Pro Text", -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2 {
+  font-family: "SF Pro Display", -apple-system, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.08; overflow-wrap: anywhere; }
+h2 { font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+ul, ol { list-style: none; padding: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+
+.subhead { font-size: clamp(20px, 2.4vw, 28px); line-height: 1.2; margin-top: 8px; }
+.hint { font-size: 14px; line-height: 1.43; color: var(--text-soft); }
+
+/* ---------- Nút ---------- */
+
+.button {
+  min-height: 44px;
+  padding: 8px 22px;
+  border: 1px solid transparent;
+  border-radius: 980px;
+  background: var(--blue);
+  color: #fff;
+  white-space: nowrap;
+}
+.button:hover { background: #0076df; }
+.button:active { background: #006edb; }
+.button:disabled { opacity: .42; cursor: default; }
+.button.outline { background: none; border-color: var(--blue-text); color: var(--blue-text); }
+.button.outline:hover { background: var(--blue-text); color: #fff; }
+
+.link { border: 0; padding: 0; background: none; color: var(--blue-text); font-size: 14px; }
+a { color: var(--blue-text); text-decoration: none; }
+.link:hover, a:hover { text-decoration: underline; }
+.danger { color: var(--red); }
+
+/* ---------- Thanh trên cùng ---------- */
+
+.nav { height: var(--nav-height); background: var(--tile); font-size: 12px; }
+.nav-inner {
+  display: flex; align-items: center; gap: 20px;
+  height: 100%; max-width: 1400px; margin: auto; padding: 0 22px;
+}
+.brand { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.nav-status { color: var(--text-soft); }
+.nav-status.offline { color: var(--red); }
+.nav-user { margin-left: auto; display: flex; gap: 20px; white-space: nowrap; }
+.nav .link { font-size: 12px; }
+
+/* ---------- Đăng nhập, đăng ký ---------- */
+
+.auth {
+  min-height: calc(100dvh - var(--nav-height) - var(--gap));
+  margin-top: var(--gap);
+  padding: clamp(40px, 11vh, 120px) 22px 40px;
+  background: var(--tile);
+  text-align: center;
+}
+.auth form { max-width: 400px; margin: 40px auto 28px; }
+.auth .button { min-width: 180px; margin-top: 24px; }
+.auth .hint { margin-top: 14px; text-align: left; }
+.form-error { color: var(--red); font-size: 14px; margin-top: 14px; }
+.form-error:empty { display: none; }
+
+/* Các ô nhập xếp liền nhau thành một khối. */
+.fields { text-align: left; }
+.fields label {
+  display: block; padding: 9px 16px 8px;
+  background: #fff; border: 1px solid #86868b;
+  font-size: 12px; line-height: 1.33; color: var(--text-soft);
+}
+.fields label + label { margin-top: -1px; }
+.fields label:first-child { border-radius: 12px 12px 0 0; }
+.fields label:last-child { border-radius: 0 0 12px 12px; }
+.fields label:only-child { border-radius: 12px; }
+.fields label:focus-within { position: relative; border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.fields input { display: block; width: 100%; border: 0; padding: 0; background: none; font-size: 17px; line-height: 1.47; color: var(--text); outline: 0; }
+
+/* ---------- Trang chính ---------- */
+
+.home {
+  display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--gap);
+  height: calc(100dvh - var(--nav-height)); padding: var(--gap);
+  max-width: 1400px; margin: auto;
+}
+.tile { background: var(--tile); border-radius: 18px; min-height: 0; }
+
+.lists { padding: 26px 14px; overflow-y: auto; }
+.lists section + section { margin-top: 34px; }
+.lists h2 { padding: 0 12px; }
+.lists ul { margin-top: 10px; }
+.list-head { display: flex; align-items: baseline; justify-content: space-between; padding-right: 12px; }
+.empty { padding: 8px 12px; font-size: 14px; color: var(--text-soft); }
+
+.row {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 9px 12px; border: 0; border-radius: 12px;
+  background: none; text-align: left;
+}
+.row:hover { background: #e8e8ed; }
+.row[aria-current] { background: #fff; }
+.row-text { flex: 1; min-width: 0; }
+.row strong, .row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row strong { font-weight: 600; line-height: 1.3; }
+.row small { font-size: 13px; line-height: 1.4; color: var(--text-soft); }
+.row.online small { color: var(--green); }
+.avatar {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; background: var(--line); font-weight: 600;
+}
+.badge {
+  min-width: 22px; padding: 0 7px; border-radius: 11px;
+  background: var(--blue); color: #fff; font-size: 13px; line-height: 22px; text-align: center;
+}
+
+.welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; text-align: center; }
+.welcome .button { margin-top: 24px; }
+
+/* ---------- Cuộc trò chuyện ---------- */
+
+.chat { display: flex; flex-direction: column; }
+.chat-head { display: flex; align-items: center; gap: 16px; padding: 18px 26px; border-bottom: 1px solid var(--line); }
+.chat-head div { flex: 1; min-width: 0; }
+.chat-head p { font-size: 13px; color: var(--text-soft); }
+.back { display: none; }
+
+.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; }
+.messages .empty { text-align: center; }
+.message { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 14px; }
+.message.mine { align-items: flex-end; }
+.bubble { max-width: min(75%, 560px); padding: 8px 15px; border-radius: 19px; background: #fff; overflow-wrap: anywhere; }
+.mine .bubble { background: var(--blue); color: #fff; }
+.sender, .note { padding: 0 6px; font-size: 12px; color: var(--text-soft); }
+.note.failed { color: var(--red); }
+
+.composer { display: flex; gap: 10px; padding: 14px 20px 20px; }
+.composer input, #form-add select {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 18px;
+  border: 1px solid #86868b; border-radius: 980px; background: #fff;
+}
+
+/* ---------- Hộp thoại, thông báo ---------- */
+
+dialog {
+  width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 32px;
+  border: 0; border-radius: 18px; color: inherit; background: #fff;
+}
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+dialog > p { margin-top: 8px; color: var(--text-soft); }
+dialog .fields { margin-top: 20px; }
+dialog .hint { margin-top: 8px; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 26px; }
+.actions .link { margin-right: auto; }
+#members { margin-top: 14px; max-height: 40vh; overflow-y: auto; }
+.member { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--tile); overflow-wrap: anywhere; }
+.member .link { flex: none; }
+.tag { color: var(--text-soft); font-size: 14px; }
+#form-add { display: flex; gap: 10px; margin-top: 18px; }
+
+.toast {
+  position: fixed; inset: 56px auto auto 50%; translate: -50%;
+  width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px;
+  border: 0; border-radius: 22px; background: var(--text); color: #fff; font-size: 14px;
+}
+.toast.error { background: var(--red); }
+
+/* Cửa sổ hẹp: hiện hoặc danh sách, hoặc cuộc trò chuyện. */
+@media (max-width: 760px) {
+  .home { grid-template-columns: minmax(0, 1fr); }
+  .welcome, .home.chatting .lists { display: none; }
+  .back { display: block; }
+  .chat-head, .messages { padding-left: 18px; padding-right: 18px; }
+}

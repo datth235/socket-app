@@ -23,6 +23,14 @@ python client.py 127.0.0.1        nếu ở cùng máy với server
 python client.py 172.20.10.3      nếu ở máy khác, xem IP bằng lệnh ipconfig trên máy server
 ```
 
+**Giao diện web** thay cho dòng lệnh: chạy `web_client.py` thay `client.py`, trình duyệt sẽ tự mở.
+
+```
+python web_client.py 127.0.0.1
+```
+
+Mỗi người chạy `web_client.py` trên máy của mình. Muốn thử nhiều người trên một máy thì mở nhiều terminal, mỗi lần chạy là một người.
+
 Các máy phải chung mạng LAN/Wi-Fi và dùng cùng một bản `packet.py`. Firewall trên máy server phải cho phép Python.
 
 | Lỗi | Nguyên nhân thường gặp |
@@ -54,8 +62,9 @@ Admin rời nhóm thì người vào nhóm sớm nhất trong số còn lại l�
 | `packet.py` | Giao thức: định dạng gói tin, đóng gói, cắt gói (framing). Nên đọc trước |
 | `server.py` | Server một luồng dùng `select()`: xử lý lệnh, phân quyền, quản lý kết nối |
 | `client.py` | Lớp `Connection` (kết nối, heartbeat, kết nối lại) và giao diện dòng lệnh |
+| `web_client.py`, `web/` | Giao diện web: cầu nối HTTP ↔ TCP dùng lại lớp `Connection`, và trang HTML/CSS/JS |
 | `accounts.py`, `groups.py`, `storage.py` | Tài khoản, nhóm, đọc/ghi file JSON |
-| `test_chat.py` | Kiểm thử chức năng |
+| `test_chat.py`, `test_web.py` | Kiểm thử chức năng, kiểm thử cầu nối web |
 | `do_dac/` | Bot giả lập nhiều client, kịch bản đo, vẽ biểu đồ |
 
 ## Giao thức
@@ -89,7 +98,7 @@ Lỗi trả về bằng gói `ERROR` gồm mã lỗi và lời giải thích. C�
 ## Kiểm thử
 
 ```
-python -m unittest -v test_chat
+python -m unittest -v test_chat test_web
 ```
 
 Test tự bật server riêng ở cổng trống với dữ liệu tạm, không đụng tới dữ liệu thật.
