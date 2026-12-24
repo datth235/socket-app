@@ -45,8 +45,8 @@ class Client:
 clients = {}        # socket -> Client, mọi kết nối
 online = {}         # tên -> Client, chỉ những người đã đăng nhập
 accounts = None     # Accounts, tạo trong main()
-tracing = False     # True khi chạy với --trace
 groups = None       # Groups, tạo trong main()
+tracing = False     # True khi chạy với --trace
 
 
 def log(text):
@@ -59,13 +59,27 @@ def log(text):
 # Bỏ qua PING/PONG, nếu không cứ 2 giây mỗi client lại in thêm mấy dòng.
 
 TYPE_NAMES = {REGISTER: "REGISTER", LOGIN: "LOGIN", MSG: "MSG", PM: "PM", LIST: "LIST",
-              KICK: "KICK", PING: "PING"}
+              KICK: "KICK", PING: "PING", GROUPS: "GROUPS", CREATE: "CREATE", ADD: "ADD",
+              LEAVE: "LEAVE", CHAT: "CHAT", PRIVATE: "PRIVATE", NOTICE: "NOTICE"}
 HEARTBEAT = (pack(PING), pack(PONG))
 
 
 def trace(step, text):
     if tracing:
         log(f"[{step}]".ljust(9) + text)
+
+
+def trace_route(msg_type, names, exclude=None):
+    """In bước tra bảng online: tên người nhận -> socket sẽ dùng để gửi."""
+    if not tracing:
+        return
+    names = [name for name in names if name != exclude]
+    found = [f"#{online[name].number} ({name})" for name in names if name in online]
+    offline = [name for name in names if name not in online]
+    text = "dùng socket " + ", ".join(found) if found else "không có socket nào để gửi"
+    if offline:
+        text += f"; đang offline: {', '.join(offline)}"
+    trace("ROUTE", f"{TYPE_NAMES[msg_type]}: {text}")
 
 
 # ---------- Gửi ----------
@@ -82,6 +96,7 @@ def send(client, msg_type, *fields):
 
 def send_many(names, exclude, msg_type, *fields):
     """Gửi cho những người trong names đang online, trừ người tên exclude."""
+    trace_route(msg_type, names, exclude)
     data = pack(msg_type, *fields)          # đóng gói một lần, dùng cho mọi người
     for name in names:
         if name != exclude and name in online:
@@ -99,7 +114,9 @@ def flush(sock):
         drop_client(sock, f"lỗi gửi: {e}")
         return
     if tracing and client.outbuf not in HEARTBEAT:
-        trace("SEND", f"socket #{client.number} ({client}): {sent} byte")
+        left = len(client.outbuf) - sent
+        trace("SEND", f"socket #{client.number} ({client}): {sent} byte"
+                      + (f", còn {left} byte chờ gửi" if left else ""))
     del client.outbuf[:sent]
     if client.closing and not client.outbuf:
         drop_client(sock, "server chủ động đóng")
@@ -156,11 +173,13 @@ def do_login(client, name, password):
     log(f"{client} đăng nhập là {name}")
     client.name = name                          # từ đây, kết nối này LÀ của name
     online[name] = client
+    trace("LOGIN", f"socket #{client.number} là của {name}")
     send(client, WELCOME, name)
     if old is None:
         send_many(online, name, NOTICE, f"{name} đã online")
     else:
         log(f"đóng phiên cũ của {name} ở {old.addr[0]}:{old.addr[1]}")
+        trace("LOGIN", f"socket #{old.number} không còn là của {name}")
         old.name = ""                           # để lúc đóng không báo nhầm "đã offline"
         send(old, ERROR, "REPLACED", "tài khoản vừa đăng nhập ở nơi khác")
         old.closing = True
@@ -185,9 +204,11 @@ def do_pm(client, to, text):
     elif to not in accounts.users:
         send(client, ERROR, "NO_USER", f"không có tài khoản {to}")
     elif to not in online:
+        trace_route(PRIVATE, [to])
         send(client, ERROR, "USER_OFFLINE", f"{to} không online, tin chưa được gửi")
     else:
         log(f"{client} -> {to}: {len(text.encode('utf-8'))} byte")
+        trace_route(PRIVATE, [to])
         send(online[to], PRIVATE, client.name, text)
         send(client, OK, f"đã chuyển tin cho {to}")
 
@@ -385,6 +406,9 @@ def handle_client_data(sock):
             handle_packet(client, *packet)
     except ValueError as e:
         drop_client(sock, f"gói tin sai định dạng: {e}")
+        return
+    if tracing and client.reader.buffer:
+        trace("UNPACK", f"còn {len(client.reader.buffer)} byte chưa đủ 1 gói, chờ nhận thêm")
 
 
 def drop_dead_clients():

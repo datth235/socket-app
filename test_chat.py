@@ -7,6 +7,7 @@ Mỗi nhóm test tự bật một server thật ở cổng trống, với file t
 Không đụng tới server đang chạy hay users.json, groups.json của bạn.
 """
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -20,6 +21,7 @@ from groups import Groups
 from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
                     LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PRIVATE, REGISTER, USERS,
                     WELCOME, PacketReader, pack, unpack)
+from server import COMMANDS, TYPE_NAMES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,7 +35,8 @@ def free_port():
 class Server:
     """Một server thật chạy ở tiến trình khác."""
 
-    def __init__(self, names=()):
+    def __init__(self, names=(), options=()):
+        self.options = options                  # tham số thêm khi chạy server.py
         self.dir = tempfile.mkdtemp()
         self.accounts = os.path.join(self.dir, "users.json")
         self.port = free_port()
@@ -48,7 +51,7 @@ class Server:
         self.log_file = open(self.log_path, "a", encoding="utf-8")
         self.process = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "server.py"), "--host", "127.0.0.1",
-             "--port", str(self.port), "--data", self.dir],
+             "--port", str(self.port), "--data", self.dir, *self.options],
             stdout=self.log_file, stderr=subprocess.STDOUT)
         for _ in range(100):
             try:
@@ -142,9 +145,10 @@ class TestPacket(unittest.TestCase):
 
 class ServerCase(unittest.TestCase):
     NAMES = ("sep", "an", "binh", "chi")
+    OPTIONS = ()
 
     def setUp(self):
-        self.server = Server(self.NAMES)
+        self.server = Server(self.NAMES, self.OPTIONS)
         self.peers = []
 
     def tearDown(self):
@@ -422,6 +426,89 @@ class TestDisconnect(ServerCase):
         if linux:
             self.assertEqual(open_files(), before)          # không rò file descriptor
         self.assertIn("còn 0 kết nối", self.server.log())
+
+
+class TestTrace(ServerCase):
+    """Chế độ --trace: log phải cho thấy đúng socket nào nhận, socket nào gửi."""
+    OPTIONS = ("--trace",)
+
+    def expect(self, text):
+        """Chờ text xuất hiện trong log (server có thể ghi log sau khi đã gửi tin)."""
+        end = time.monotonic() + 5
+        while text not in self.server.log():
+            self.assertLess(time.monotonic(), end, f"không thấy {text!r}:\n{self.server.log()}")
+            time.sleep(0.02)
+
+    def number(self, name):
+        """Số hiệu socket hiện tại của một người, đọc từ dòng [LOGIN]."""
+        return re.findall(rf"\[LOGIN\]  socket #(\d+) là của {name}\n", self.server.log())[-1]
+
+    def test_every_command_has_a_name(self):
+        self.assertEqual(set(COMMANDS) - set(TYPE_NAMES), set())
+
+    def test_private(self):
+        an, binh = self.peer("an"), self.peer("binh")
+        a, b = self.number("an"), self.number("binh")
+        self.assertNotEqual(a, b)
+        size = len(pack(PM, "binh", "bimat"))
+        an.ask(PM, "binh", "bimat")
+        self.assertEqual(binh.recv(), (PRIVATE, ["an", "bimat"]))
+        self.expect(f"[RECV]   socket #{a} (an): {size} byte")
+        self.expect("[UNPACK] tách được 1 gói PM, 2 trường")
+        self.expect(f"[ROUTE]  PRIVATE: dùng socket #{b} (binh)\n")
+        self.expect(f"[SEND]   socket #{b} (binh): {len(pack(PRIVATE, 'an', 'bimat'))} byte\n")
+        self.assertEqual(an.error(PM, "chi", "bimat"), "USER_OFFLINE")
+        self.expect("[ROUTE]  PRIVATE: không có socket nào để gửi; đang offline: chi\n")
+        self.assertNotIn("bimat", self.server.log())        # không lộ nội dung
+        self.assertNotIn("mk_", self.server.log())          # không lộ mật khẩu
+
+    def test_group(self):
+        sep, an, binh, chi = self.team()                    # chi ở ngoài nhóm
+        s, b = self.number("sep"), self.number("binh")
+        an.send(MSG, "doan", "hi")
+        self.assertEqual(binh.recv()[0], CHAT)
+        self.expect(f"[ROUTE]  CHAT: dùng socket #{s} (sep), #{b} (binh)\n")
+        binh.close()
+        self.assertEqual(an.recv(), (NOTICE, ["binh đã offline"]))
+        self.expect(f"[CLOSE]  socket #{b} (binh)")
+        an.send(MSG, "doan", "hi")
+        self.expect(f"[ROUTE]  CHAT: dùng socket #{s} (sep); đang offline: binh\n")
+
+    def test_login_elsewhere(self):
+        old = self.peer("an")
+        first = self.number("an")
+        self.peers.append(Peer(self.server, "an"))
+        self.assertEqual(old.recv()[1][0], "REPLACED")
+        self.expect(f"[LOGIN]  socket #{first} không còn là của an")
+        self.assertNotEqual(self.number("an"), first)
+
+    def test_split_packet(self):
+        an = self.peer("an")
+        data = pack(LIST)
+        an.sock.sendall(data[:2])
+        self.expect("[UNPACK] còn 2 byte chưa đủ 1 gói, chờ nhận thêm")
+        an.sock.sendall(data[2:])
+        self.assertEqual(an.recv()[0], USERS)
+        self.expect("[UNPACK] tách được 1 gói LIST, 0 trường")
+
+    def test_heartbeat_is_hidden(self):
+        an = self.peer("an")
+        an.ask(LIST)
+        self.expect(f"[SEND]   socket #{self.number('an')} (an): ")
+        time.sleep(0.2)
+        before = self.server.log()
+        for _ in range(5):
+            self.assertEqual(an.ask(PING), (PONG, []))
+        time.sleep(0.2)
+        self.assertEqual(self.server.log(), before)
+
+
+class TestTraceOff(ServerCase):
+    def test_no_trace_lines(self):
+        _, an, binh, _ = self.team()
+        an.send(MSG, "doan", "hi")
+        self.assertEqual(binh.recv()[0], CHAT)
+        self.assertNotIn("socket #", self.server.log())
 
 
 class TestClientProgram(unittest.TestCase):
