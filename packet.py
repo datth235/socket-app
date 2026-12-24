@@ -27,6 +27,7 @@ CLIENT -> SERVER
     ADD       nhóm, tên               thêm người           (admin của nhóm)
     KICK      nhóm, tên               đuổi người           (admin của nhóm)
     LEAVE     nhóm                    rời nhóm             (thành viên của nhóm)
+    DELETE    nhóm                    xóa nhóm             (admin của nhóm)
     PING      (không có)              tôi còn sống
 
 SERVER -> CLIENT
@@ -54,7 +55,7 @@ DEAD_AFTER = 6          # giây
 
 # Loại tin: client -> server
 REGISTER, LOGIN, MSG, PM, LIST, KICK, PING = 1, 2, 3, 4, 5, 6, 7
-GROUPS, CREATE, ADD, LEAVE = 8, 9, 10, 11
+GROUPS, CREATE, ADD, LEAVE, DELETE = 8, 9, 10, 11, 12
 # Loại tin: server -> client
 OK, ERROR, WELCOME, CHAT, PRIVATE, USERS, NOTICE, PONG = 101, 102, 103, 104, 105, 106, 107, 108
 GROUP = 109

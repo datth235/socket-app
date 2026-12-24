@@ -18,6 +18,7 @@ const state = {
   messages: {},         // "user:an" hoặc "group:doan" -> [{id, sender, text, time, state, error}]
   unread: {},           // như trên -> số tin chưa đọc
   open: null,           // cuộc trò chuyện đang mở, ví dụ "user:an"
+  picked: new Set(),    // tên những người đang được tick để thêm vào nhóm
   busy: false,          // đang chờ server trả lời đăng nhập/đăng ký
   authError: "",
 };
@@ -54,6 +55,14 @@ function onEvent(event) {
       if (state.open?.startsWith("group:") && !openGroup()) {
         state.open = null;                  // vừa rời nhóm hoặc bị đưa ra khỏi nhóm
         $("dialog-members").close();
+        $("dialog-add").close();
+      }
+      // Quên tin của nhóm không còn ở trong: sau này có nhóm khác trùng tên thì không hiện nhầm.
+      for (const key of Object.keys(state.messages)) {
+        if (key.startsWith("group:") && !state.groups.some((group) => "group:" + group.name === key)) {
+          delete state.messages[key];
+          delete state.unread[key];
+        }
       }
       break;
     case "message":
@@ -160,14 +169,31 @@ $("form-create").addEventListener("submit", async (e) => {
   }
 });
 
-$("form-add").addEventListener("submit", (e) => {
+// Giao thức thêm từng người một, nên chọn bao nhiêu người thì gửi bấy nhiêu lệnh.
+$("form-add").addEventListener("submit", async (e) => {
   e.preventDefault();
-  callOrToast("add", openGroup().name, e.target.elements.name.value);
+  const group = openGroup().name;
+  for (const name of [...state.picked]) {
+    state.picked.delete(name);              // bỏ tick trước, để bấm hai lần không gửi trùng
+    if (!await callOrToast("add", group, name)) {
+      state.picked.add(name);               // chưa gửi được: giữ lại để thử lại
+      render();
+      return;
+    }
+  }
+  $("dialog-add").close();
 });
+
+$("add-search").addEventListener("input", render);
 
 $("leave").addEventListener("click", () => {
   const { name } = openGroup();
   if (confirm(`Rời nhóm ${name}? Muốn vào lại, bạn phải nhờ admin thêm.`)) callOrToast("leave", name);
+});
+
+$("delete").addEventListener("click", () => {
+  const { name } = openGroup();
+  if (confirm(`Xóa nhóm ${name}? Mọi thành viên sẽ mất nhóm này và không lấy lại được.`)) callOrToast("delete", name);
 });
 
 $("logout").addEventListener("click", () => callOrToast("logout"));
@@ -176,9 +202,18 @@ $("back").addEventListener("click", () => openChat(null));
 for (const button of document.querySelectorAll("[data-open]")) {
   button.addEventListener("click", () => $(button.dataset.open).showModal());
 }
+for (const button of document.querySelectorAll('[data-open="dialog-add"]')) {
+  button.addEventListener("click", () => {  // mỗi lần mở là chọn lại từ đầu
+    state.picked.clear();
+    $("add-search").value = "";
+    render();
+  });
+}
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
+
+$("search").addEventListener("input", render);
 
 window.addEventListener("hashchange", () => {
   state.authError = "";
@@ -203,11 +238,16 @@ function render() {
   $("page-register").hidden = state.me !== null || !registering;
   $("page-home").hidden = state.me === null;
 
-  $("nav-user").hidden = state.me === null;
+  $("auth").hidden = state.me !== null;
+
   $("my-name").textContent = state.me ?? "";
-  $("status").textContent = state.connected ? "Đã kết nối"
-    : `Chưa kết nối được server ${state.server}, đang thử lại…`;
-  $("status").classList.toggle("offline", !state.connected);
+  $("my-avatar").replaceWith(Object.assign(avatar(state.me ?? "?"), { id: "my-avatar" }));
+  for (const node of document.querySelectorAll("[data-status]")) {
+    node.textContent = state.connected ? "Đã kết nối" : "Mất kết nối";
+    node.classList.toggle("offline", !state.connected);
+  }
+  $("offline-bar").hidden = state.connected;
+  $("offline-bar").textContent = `Chưa kết nối được server ${state.server}, đang thử lại…`;
 
   if (state.me === null) renderAuth();
   else renderHome();
@@ -224,14 +264,17 @@ function renderHome() {
   const focused = document.activeElement?.dataset.key;      // vẽ lại sẽ làm mất ô đang chọn
 
   // Người đang online lên trước, còn lại giữ thứ tự tên của server.
-  const users = [...state.users].sort((a, b) => b.online - a.online);
-  fill($("users"), users, "Chưa có ai khác đăng ký.", (user) =>
+  const query = $("search").value.trim().toLowerCase();
+  const found = (item) => item.name.toLowerCase().includes(query);
+  const users = state.users.filter(found).sort((a, b) => b.online - a.online);
+  const none = "Không tìm thấy.";
+  fill($("users"), users, query ? none : "Chưa có ai khác đăng ký.", (user) =>
     chatRow("user:" + user.name, userInfo(user), state.connected && user.online));
-  fill($("groups"), state.groups, "Bạn chưa ở nhóm nào.", (group) =>
+  fill($("groups"), state.groups.filter(found), query ? none : "Bạn chưa ở nhóm nào.", (group) =>
     chatRow("group:" + group.name, groupInfo(group)));
 
   const online = state.users.filter((user) => user.online).length;
-  $("hello").textContent = `Chào ${state.me}.`;
+  $("hello").textContent = `Chào ${state.me}`;
   $("summary").textContent = !state.connected ? "Đang kết nối lại với server."
     : online ? `${online} người đang online. Chọn một người để bắt đầu.`
     : "Chưa có ai online. Tạo nhóm trước, mời mọi người sau.";
@@ -239,6 +282,9 @@ function renderHome() {
   $("welcome").hidden = state.open !== null;
   $("chat").hidden = state.open === null;
   $("page-home").classList.toggle("chatting", state.open !== null);
+  const group = openGroup();
+  $("details").hidden = !group;
+  $("page-home").classList.toggle("with-details", Boolean(group));
   if (state.open) renderChat();
 
   if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
@@ -251,30 +297,56 @@ function renderChat() {
   $("chat-name").textContent = name;
   $("chat-info").textContent = group ? groupInfo(group) : userInfo(user);
   $("open-members").hidden = !group;
-  if (group) renderMembers(group);
+  const faces = group ? group.members.filter((member) => member !== state.me).slice(0, 3) : [name];
+  $("chat-avatars").replaceChildren(...faces.map((face) => avatar(face)));
+  if (group) {
+    renderMembers(group);
+    renderDetails(group);
+  }
 
   const list = $("messages");
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-  fill(list, state.messages[state.open] ?? [], "Chưa có tin nhắn nào.", (message) => {
+  fill(list, state.messages[state.open] ?? [], "Chưa có tin nhắn nào.", (message, i, all) => {
     const mine = message.sender === state.me;
-    const item = element("li", mine ? "message mine" : "message");
-    if (kind === "group" && !mine) item.append(element("span", "sender", message.sender));
+    // Tin liên tiếp của một người gom thành cụm: tên ở tin đầu, ảnh và giờ ở tin cuối.
+    const first = !sameRun(all[i - 1], message);
+    const last = !sameRun(message, all[i + 1]);
+    const item = element("li", `message${mine ? " mine" : ""}${last ? " last" : ""}`);
+    if (kind === "group" && !mine && first) item.append(element("span", "sender", message.sender));
+    if (!mine && last) item.append(avatar(message.sender));
     item.append(element("p", "bubble", message.text));
     const time = new Date(message.time * 1000)
       .toLocaleTimeString("vi", { hour: "2-digit", minute: "2-digit" });
     const failed = message.state === "failed";
     const note = failed ? `Chưa gửi được: ${message.error}`
       : { sending: "Đang gửi…", sent: `${time} · Đã chuyển` }[message.state] ?? time;
-    item.append(element("span", failed ? "note failed" : "note", note));
+    if (last || failed || message.state === "sending") {
+      item.append(element("span", failed ? "note failed" : "note", note));
+    }
     return item;
   });
   if (atBottom) list.scrollTop = list.scrollHeight;
   $("form-message").querySelector(".button").disabled = !state.connected;
 }
 
+// Cột bên phải: xem nhanh ai trong nhóm. Thêm, đuổi, rời nhóm thì mở hộp thoại.
+function renderDetails(group) {
+  fill($("details-members"), group.members, "", (name) => {
+    const user = state.users.find((u) => u.name === name);
+    const online = state.connected && (name === state.me || Boolean(user?.online));
+    const item = element("li", "person");
+    const text = element("span", "row-text");
+    text.append(element("strong", "", name === state.me ? `${name} (bạn)` : name),
+                element("small", "", name === state.me ? "Đang online" : userInfo(user)));
+    item.append(avatar(name, online), text);
+    if (name === group.admin) item.append(element("span", "tag", "Admin"));
+    return item;
+  });
+}
+
 function renderMembers(group) {
   const isAdmin = group.admin === state.me;
-  $("members-title").textContent = `Nhóm ${group.name}.`;
+  $("members-title").textContent = `Nhóm ${group.name}`;
   fill($("members"), group.members, "", (name) => {
     const item = element("li", "member");
     item.append(element("span", "", name === state.me ? `${name} (bạn)` : name));
@@ -289,13 +361,49 @@ function renderMembers(group) {
     return item;
   });
 
-  // Chỉ admin thấy ô thêm người. Server vẫn tự kiểm tra quyền, không dựa vào việc ẩn nút này.
-  const others = state.users.filter((user) => !group.members.includes(user.name));
-  $("form-add").hidden = !isAdmin || others.length === 0;
-  const select = $("form-add").elements.name;
-  const chosen = select.value;
-  select.replaceChildren(...others.map((user) => new Option(user.name)));
-  if (others.some((user) => user.name === chosen)) select.value = chosen;
+  // Chỉ admin thấy nút thêm người và xóa nhóm. Server vẫn tự kiểm tra quyền, không dựa vào
+  // việc ẩn nút này.
+  for (const node of document.querySelectorAll("[data-admin-only]")) node.hidden = !isAdmin;
+  if (!isAdmin) $("dialog-add").close();
+  if ($("dialog-add").open) renderAdd(group);
+}
+
+// Danh sách mọi tài khoản chưa ở trong nhóm, tick chọn được nhiều người.
+function renderAdd(group) {
+  const others = state.users.filter((user) => !group.members.includes(user.name))
+    .sort((a, b) => b.online - a.online);
+  for (const name of state.picked) {
+    if (!others.some((user) => user.name === name)) state.picked.delete(name);
+  }
+  const query = $("add-search").value.trim().toLowerCase();
+  const shown = others.filter((user) => user.name.toLowerCase().includes(query));
+
+  $("add-title").textContent = `Thêm vào nhóm ${group.name}`;
+  const list = $("add-list");
+  const scrolled = list.scrollTop;
+  fill(list, shown, others.length ? "Không tìm thấy." : "Mọi tài khoản đều đã ở trong nhóm.", (user) => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = state.picked.has(user.name);
+    box.dataset.key = "pick:" + user.name;
+    box.addEventListener("change", () => {
+      if (box.checked) state.picked.add(user.name);
+      else state.picked.delete(user.name);
+      render();
+    });
+    const text = element("span", "row-text");
+    text.append(element("strong", "", user.name), element("small", "", userInfo(user)));
+    const label = element("label", "person pick");
+    label.append(box, avatar(user.name, state.connected && user.online), text);
+    const item = document.createElement("li");
+    item.append(label);
+    return item;
+  });
+  list.scrollTop = scrolled;
+
+  const count = state.picked.size;
+  $("add-submit").textContent = count ? `Thêm ${count} người` : "Thêm";
+  $("add-submit").disabled = !count || !state.connected;
 }
 
 
@@ -306,6 +414,20 @@ function element(tag, className, text = "") {
   node.className = className;
   node.textContent = text;
   return node;
+}
+
+// Hình tròn có chữ cái đầu. Mỗi tên luôn ra cùng một màu, để dễ phân biệt người trong nhóm.
+function avatar(name, online = false) {
+  const tint = [...name].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3;
+  const node = element("span", `avatar tint-${tint}${online ? " online" : ""}`,
+                       [...name][0].toUpperCase());
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
+// Hai tin liền nhau của cùng một người, cách nhau dưới 5 phút.
+function sameRun(a, b) {
+  return Boolean(a && b) && a.sender === b.sender && b.time - a.time < 300;
 }
 
 // Thay toàn bộ nội dung danh sách; danh sách rỗng thì hiện câu emptyText.
@@ -322,8 +444,15 @@ function chatRow(key, info, online = false) {
   button.addEventListener("click", () => openChat(key));
 
   const text = element("span", "row-text");
-  text.append(element("strong", "", name), element("small", "", info));
-  button.append(element("span", "avatar", [...name][0].toUpperCase()), text);
+  const latest = state.messages[key]?.at(-1);
+  const preview = !latest ? info
+    : latest.sender === state.me ? `Bạn: ${latest.text}`
+    : key.startsWith("group:") ? `${latest.sender}: ${latest.text}` : latest.text;
+  text.append(element("strong", "", name), element("small", "", preview));
+  const face = avatar(name, online);
+  if (key.startsWith("group:")) face.classList.add("group");
+  button.title = info;                      // dòng dưới đã nhường cho tin mới nhất
+  button.append(face, text);
   if (state.unread[key]) {
     const badge = element("span", "badge", state.unread[key]);
     badge.setAttribute("aria-label", `${state.unread[key]} tin chưa đọc`);

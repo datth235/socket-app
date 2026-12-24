@@ -3,7 +3,7 @@ Computer Networks Project: Socket App
 Ứng dụng chat nội bộ nhiều người dùng qua TCP socket (ET4230, đề 12). Viết bằng Python, chỉ dùng thư viện chuẩn.
 
 - Mọi tài khoản đều thấy nhau và nhắn riêng được cho nhau.
-- Ai cũng tạo được nhóm. **Người tạo nhóm là admin của nhóm đó**, có quyền thêm và đuổi thành viên.
+- Ai cũng tạo được nhóm. **Người tạo nhóm là admin của nhóm đó**, có quyền thêm, đuổi thành viên và xóa nhóm.
 - Client tự phát hiện mất kết nối, tự kết nối lại và đăng nhập lại.
 
 ## Cách chạy
@@ -52,6 +52,7 @@ Các máy phải chung mạng LAN/Wi-Fi và dùng cùng một bản `packet.py`.
 | `/leave` | Rời nhóm đang chọn | Thành viên nhóm |
 | `/add <tên>` | Thêm người vào nhóm đang chọn | Admin nhóm |
 | `/kick <tên>` | Đuổi người khỏi nhóm đang chọn | Admin nhóm |
+| `/delete` | Xóa nhóm đang chọn | Admin nhóm |
 
 Admin rời nhóm thì người vào nhóm sớm nhất trong số còn lại lên thay. Người cuối cùng rời thì nhóm bị xóa.
 

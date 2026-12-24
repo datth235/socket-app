@@ -153,6 +153,23 @@ class TestWeb(unittest.TestCase):
         web.call("leave", "doan")
         web.wait("lists", groups=[])
 
+    def test_delete_group(self):
+        an, binh = self.browser(), self.browser()
+        an.login("an")
+        binh.login("binh")
+        an.call("create", "doan")
+        an.call("add", "doan", "binh")
+        an.call("add", "doan", "chi")                       # thêm liền nhiều người
+        group = {"name": "doan", "admin": "an", "members": ["an", "binh", "chi"]}
+        an.wait("lists", groups=[group])
+        binh.wait("lists", groups=[group])
+        self.assertIsNone(binh.call("delete", "doan"))      # gửi được nhưng server từ chối
+        self.assertIn("chỉ admin", binh.wait("error")["text"])
+        self.assertIsNone(an.call("delete", "doan"))
+        for web in (an, binh):
+            web.wait("notice", text="[doan] an đã xóa nhóm")
+            web.wait("lists", groups=[])
+
     def test_reload_replays_and_resume_does_not(self):
         web = self.browser()
         web.login("an")

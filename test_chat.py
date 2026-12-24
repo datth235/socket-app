@@ -18,8 +18,8 @@ import unittest
 
 from accounts import Accounts
 from groups import Groups
-from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
-                    LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PRIVATE, REGISTER, USERS,
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, DELETE, ERROR, GROUP, GROUPS, KICK, LEAVE,
+                    LIST, LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PRIVATE, REGISTER, USERS,
                     WELCOME, PacketReader, pack, unpack)
 from server import COMMANDS, TYPE_NAMES
 
@@ -229,14 +229,16 @@ class TestPermission(ServerCase):
         self.team()
         guest = self.peer()
         for packet in ((LIST,), (PM, "an", "hi"), (MSG, "doan", "hi"), (GROUPS,), (CREATE, "x"),
-                       (ADD, "doan", "chi"), (KICK, "doan", "an"), (LEAVE, "doan")):
+                       (ADD, "doan", "chi"), (KICK, "doan", "an"), (LEAVE, "doan"),
+                       (DELETE, "doan")):
             self.assertEqual(guest.error(*packet), "NOT_LOGGED_IN")
         self.assertEqual(guest.ask(PING), (PONG, []))
 
     def test_outsider(self):
         sep, an, binh, chi = self.team()
         for packet in ((MSG, "doan", "hi"), (ADD, "doan", "chi"), (KICK, "doan", "an"),
-                       (LEAVE, "doan"), (MSG, "khong_co", "hi")):
+                       (LEAVE, "doan"), (DELETE, "doan"), (MSG, "khong_co", "hi"),
+                       (DELETE, "khong_co")):
             self.assertEqual(chi.error(*packet), "NOT_MEMBER")
         self.assert_silent(sep, an, binh)
 
@@ -244,7 +246,10 @@ class TestPermission(ServerCase):
         sep, an, binh, chi = self.team()
         self.assertEqual(an.error(ADD, "doan", "chi"), "NO_PERMISSION")
         self.assertEqual(an.error(KICK, "doan", "binh"), "NO_PERMISSION")
+        self.assertEqual(an.error(DELETE, "doan"), "NO_PERMISSION")
         self.assert_silent(sep, binh, chi)
+        an.send(MSG, "doan", "nhóm vẫn còn")
+        self.assertEqual(sep.recv(), (CHAT, ["doan", "an", "nhóm vẫn còn"]))
 
     def test_admin_only_in_own_group(self):
         """Ai tạo nhóm thì là admin nhóm đó, không có quyền gì ở nhóm khác."""
@@ -293,6 +298,23 @@ class TestGroup(ServerCase):
         an.send(LEAVE, "doan")                              # người cuối cùng rời đi
         an.recv()
         self.assertEqual(sep.ask(CREATE, "doan")[0], OK)    # nhóm đã bị xóa, tên dùng lại được
+
+    def test_delete(self):
+        sep, an, binh, chi = self.team()
+        self.assertEqual(sep.ask(CREATE, "khac")[0], OK)
+        sep.send(DELETE, "doan")
+        for p in (sep, an, binh):
+            self.assertEqual(p.recv(), (NOTICE, ["[doan] sep đã xóa nhóm"]))
+        self.assert_silent(chi)                             # người ngoài nhóm không bị làm phiền
+        for p in (sep, an):
+            self.assertEqual(p.error(MSG, "doan", "hi"), "NOT_MEMBER")
+        self.assertEqual(sep.error(DELETE, "doan"), "NOT_MEMBER")       # xóa lần hai
+        sep.send(GROUPS)
+        self.assertEqual(sep.recv(), (GROUP, ["khac", "sep", "sep"]))   # nhóm khác còn nguyên
+        self.assertEqual(sep.recv()[0], OK)
+        with open(os.path.join(self.server.dir, "groups.json"), encoding="utf-8") as f:
+            self.assertNotIn("doan", f.read())              # đã xóa cả trong file
+        self.assertEqual(chi.ask(CREATE, "doan")[0], OK)    # tên dùng lại được
 
     def test_groups_survive_restart(self):
         self.team()
@@ -590,6 +612,10 @@ class TestClientProgram(unittest.TestCase):
         self.expect(an_out, "LỖI NOT_MEMBER")
         self.type(sep, "/leave")
         self.expect(sep_out, "* [doan] sep đã rời nhóm")
+        self.type(sep, "/create tam")
+        self.expect(sep_out, "đã tạo nhóm tam")
+        self.type(sep, "/delete")
+        self.expect(sep_out, "* [tam] sep đã xóa nhóm")
         self.type(sep, "/pm an")
         self.expect(sep_out, "sai lệnh")
         self.type(sep, "/quit")

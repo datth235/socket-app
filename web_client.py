@@ -28,8 +28,8 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from client import Connection
-from packet import (ADD, CHAT, CREATE, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST, MAX_TEXT, MSG,
-                    NOTICE, OK, PM, PORT, PRIVATE, REGISTER, USERS, WELCOME)
+from packet import (ADD, CHAT, CREATE, DELETE, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
+                    MAX_TEXT, MSG, NOTICE, OK, PM, PORT, PRIVATE, REGISTER, USERS, WELCOME)
 
 WEB_PORT = 8000
 MAX_BODY = 65536            # byte, thân lớn nhất của một yêu cầu HTTP
@@ -55,7 +55,8 @@ class Bridge:
 
     # lệnh -> (loại tin, số tham số). Riêng register, login, logout xử lý trong command().
     COMMANDS = {"pm": (PM, 2), "msg": (MSG, 2), "create": (CREATE, 1),
-                "add": (ADD, 2), "kick": (KICK, 2), "leave": (LEAVE, 1)}
+                "add": (ADD, 2), "kick": (KICK, 2), "leave": (LEAVE, 1),
+                "delete": (DELETE, 1)}
 
     def __init__(self, host, port):
         self.lock = threading.Condition()   # vừa là khóa, vừa để đánh thức luồng đang chờ sự kiện
