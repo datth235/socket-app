@@ -1,6 +1,10 @@
+# File Python tự sinh khi chạy
 __pycache__/
 *.pyc
 
+# Kết quả đo và bộ đo, chỉ giữ trên máy
 results/
-
 do_dac/
+
+# Tài khoản người dùng do server tạo ra, không đưa lên GitHub
+users.json*

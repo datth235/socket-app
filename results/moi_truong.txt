@@ -1,8 +1,0 @@
-Thời điểm đo : 24/12/2026 12:20
-CPU          : Intel(R) Core(TM) i5-6300HQ CPU @ 2.30GHz, 4 luồng
-Hệ điều hành : Linux 6.18.58.1-microsoft-standard-WSL2
-Python       : 3.14.4
-Mạng         : 2 network namespace nối bằng veth, MTU 1500, giả lập bằng tc netem
-Heartbeat    : PING mỗi 2 s, coi là chết sau 6 s im lặng
-TCP_NODELAY  : bật ở cả hai phía
-Cấu hình     : {"ghi_chu": "delay_ms và loss_pct áp cho MỖI CHIỀU của đường truyền. Mỗi tin đi 2 chặng: A -> server -> B.", "runs": 5, "warmup_s": 2, "duration_s": 10, "deadline_s": 5, "baseline": {"clients": 10, "size": 64, "rate": 1, "delay_ms": 0, "loss_pct": 0}, "scenarios": {"KB1a_so_client": [{"clients": 2}, {"clients": 10}, {"clients": 50}, {"clients": 100}, {"clients": 200}], "KB1b_toc_do_gui": [{"clients": 100, "rate": 1}, {"clients": 100, "rate": 2}, {"clients": 100, "rate": 5}, {"clients": 100, "rate": 10}, {"clients": 100, "rate": 20}], "KB2_co_tin": [{"size": 64}, {"size": 256}, {"size": 1024}, {"size": 4096}], "KB3a_tre": [{"delay_ms": 0}, {"delay_ms": 25}, {"delay_ms": 50}, {"delay_ms": 100}], "KB3b_mat_goi": [{"delay_ms": 25, "loss_pct": 0}, {"delay_ms": 25, "loss_pct": 1}, {"delay_ms": 25, "loss_pct": 5}]}, "KB4_mat_ket_noi": ["client_bi_kill", "client_bi_treo", "server_chet_3s", "dut_mang_2s", "dut_mang_15s"]}
