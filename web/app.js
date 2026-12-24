@@ -33,11 +33,13 @@ function onEvent(event) {
       Object.assign(state, { me: null, users: [], groups: [], messages: {}, unread: {},
                              open: null, busy: false, authError: "" });
       document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+      $("search").value = "";               // người đăng nhập sau không bị lọc theo chữ cũ
       break;
     case "status":
       state.connected = event.connected;
       state.server = event.server;
       state.busy = false;
+      if (!state.connected) $("toast").hidePopover();   // đừng che dòng báo mất kết nối
       break;
     case "auth_error":
       state.busy = false;
@@ -337,7 +339,7 @@ function renderDetails(group) {
     const item = element("li", "person");
     const text = element("span", "row-text");
     text.append(element("strong", "", name === state.me ? `${name} (bạn)` : name),
-                element("small", "", name === state.me ? "Đang online" : userInfo(user)));
+                element("small", "", userInfo(name === state.me ? { online: true } : user)));
     item.append(avatar(name, online), text);
     if (name === group.admin) item.append(element("span", "tag", "Admin"));
     return item;

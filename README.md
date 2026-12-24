@@ -6,6 +6,43 @@ Computer Networks Project: Socket App
 - Ai cũng tạo được nhóm. **Người tạo nhóm là admin của nhóm đó**, có quyền thêm, đuổi thành viên và xóa nhóm.
 - Client tự phát hiện mất kết nối, tự kết nối lại và đăng nhập lại.
 
+## Cách chạy
+
+Cần Python 3.8 trở lên, không phải cài thêm thư viện. Đã kiểm thử với 3.13 trên Windows 10 và 3.14 trên Ubuntu (WSL2).
+
+**Một máy** chạy server (thêm `--trace` để in từng bước của socket khi demo):
+
+```
+python server.py
+```
+
+**Mọi người**, kể cả máy chạy server, chạy một trong hai loại client:
+
+```
+python web_client.py 127.0.0.1    giao diện web, tự mở trình duyệt
+python client.py 127.0.0.1        dòng lệnh
+```
+
+Client ở máy khác thì thay `127.0.0.1` bằng IP của máy chạy server (xem bằng `ipconfig`). Các máy phải chung mạng LAN/Wi-Fi, dùng cùng một bản `packet.py`, và firewall trên máy server phải cho phép Python. Muốn thử nhiều người trên một máy thì mở nhiều terminal, mỗi lần chạy client là một người.
+
+| Lỗi | Nguyên nhân thường gặp |
+|---|---|
+| `timed out` | Sai IP, khác mạng, hoặc bị firewall chặn |
+| `WinError 10061` | Đúng máy nhưng server chưa chạy hoặc sai cổng |
+| `WinError 10048` | Cổng đang bị chiếm, thường do một server khác vẫn đang chạy |
+
+## Cấu trúc mã nguồn
+
+| File | Nội dung |
+|---|---|
+| `packet.py` | Giao thức: định dạng gói tin, đóng gói, cắt gói (framing). Nên đọc trước |
+| `server.py` | Server một luồng dùng `select()`: xử lý lệnh, phân quyền, quản lý kết nối |
+| `client.py` | Lớp `Connection` (kết nối, heartbeat, kết nối lại) và giao diện dòng lệnh |
+| `web_client.py`, `web/` | Giao diện web: cầu nối HTTP ↔ TCP dùng lại lớp `Connection`, và trang HTML/CSS/JS |
+| `accounts.py`, `groups.py`, `storage.py` | Tài khoản, nhóm, đọc/ghi file JSON |
+| `test_chat.py`, `test_web.py` | Kiểm thử chức năng, kiểm thử cầu nối web |
+| `plots/` | Biểu đồ kết quả đo |
+
 ## Các lệnh
 
 | Lệnh | Tác dụng | Ai dùng được |
@@ -52,6 +89,33 @@ Lỗi trả về bằng gói `ERROR` gồm mã lỗi và lời giải thích. C�
 `BAD_LOGIN`, `ALREADY_LOGGED_IN`, `REPLACED`, `NOT_LOGGED_IN`, `NOT_MEMBER`, `NO_PERMISSION`, `NO_USER`, `USER_OFFLINE`,
 `ALREADY_MEMBER`, `BAD_TEXT`, `BAD_REQUEST`.
 
+## Kiểm thử
+
+```
+python -m unittest -v test_chat test_web
+```
+
+Test tự bật server riêng ở cổng trống với dữ liệu tạm, không đụng tới dữ liệu thật.
+
+## Đo đạc
+
+Bộ đo `do_dac/` và dữ liệu `results/` không nằm trong repo này mà đi kèm gói nộp bài. Chạy trong Linux hoặc WSL, không cần sudo, khoảng 35 phút:
+
+```
+bash do_dac/run.sh                                         toàn bộ, ghi vào results/
+bash do_dac/run.sh --quick --only KB1a --out /tmp/demo     chạy thử khoảng 30 giây
+python do_dac/plot.py                                      vẽ biểu đồ, cần pip install matplotlib
+```
+
+Khi chạy thử phải có `--out`, nếu không kết quả thử sẽ ghi đè lên `results/`.
+
+| Kịch bản | Thay đổi |
+|---|---|
+| KB1a, KB1b | Số client; tốc độ gửi |
+| KB2 | Cỡ tin nhắn |
+| KB3a, KB3b | Độ trễ; tỷ lệ mất gói, giả lập bằng `tc netem` |
+| KB4 | Client chết, client treo, server chết, đứt mạng |
+
 ## Hạn chế
 
 - Không mã hóa: mật khẩu và tin nhắn đi trên mạng dạng rõ. Server đọc được cả tin nhắn riêng.
@@ -60,7 +124,7 @@ Lỗi trả về bằng gói `ERROR` gồm mã lỗi và lời giải thích. C�
 - Chỉ có một server: server dừng thì mọi người mất liên lạc cho tới khi nó chạy lại.
 - Tối đa 500 kết nối và 1000 tài khoản.
 
-## Nguồn tham khảo 
+## Nguồn tham khảo và khai báo AI
 
 - Brian "Beej" Hall, *Beej's Guide to Network Programming*, mục 7.3 (`select()`) và 7.6 (đóng gói dữ liệu).
-
+- Mã nguồn, bài test, bộ đo, giao diện web và README được viết với sự hỗ trợ của Claude Code (Anthropic).
