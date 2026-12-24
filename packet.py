@@ -16,22 +16,36 @@ MỖI TRƯỜNG
 Mọi số nguyên 2 byte đều là big-endian (network byte order), ký hiệu "!H" trong struct.
 Ý tưởng "độ dài đứng trước" lấy từ Beej mục 7.6 (Son of Data Encapsulation).
 
-CLIENT -> SERVER                      SERVER -> CLIENT
-    REGISTER  tên, mật khẩu               OK       thông báo
-    LOGIN     tên, mật khẩu               ERROR    mã lỗi, thông báo
-    MSG       nội dung                    WELCOME  tên, vai trò          (đăng nhập xong)
-    PM        người nhận, nội dung        CHAT     người gửi, nội dung   (tin nhóm)
-    LIST      (không có)                  PRIVATE  người gửi, nội dung   (tin riêng)
-    KICK      tên            (admin)      USERS    tên 1, tên 2, ...
-    PING      (không có)                  NOTICE   thông báo             (vào/rời phòng)
-                                          PONG     (không có)
+CLIENT -> SERVER
+    REGISTER  tên, mật khẩu
+    LOGIN     tên, mật khẩu
+    LIST      (không có)              mọi tài khoản, ai đang online
+    PM        người nhận, nội dung    nhắn riêng
+    MSG       nhóm, nội dung          nhắn vào nhóm        (thành viên của nhóm)
+    GROUPS    (không có)              các nhóm của tôi
+    CREATE    nhóm                    tạo nhóm, người tạo là admin
+    ADD       nhóm, tên               thêm người           (admin của nhóm)
+    KICK      nhóm, tên               đuổi người           (admin của nhóm)
+    LEAVE     nhóm                    rời nhóm             (thành viên của nhóm)
+    PING      (không có)              tôi còn sống
+
+SERVER -> CLIENT
+    OK        thông báo
+    ERROR     mã lỗi, thông báo
+    WELCOME   tên                             đăng nhập xong
+    USERS     tên, "online"/"offline", ...    lặp lại cho từng tài khoản
+    PRIVATE   người gửi, nội dung             tin riêng
+    CHAT      nhóm, người gửi, nội dung       tin nhóm
+    GROUP     nhóm, admin, "tên, tên, ..."    một gói cho mỗi nhóm
+    NOTICE    thông báo                       ai online/offline, thay đổi trong nhóm
+    PONG      (không có)                      trả lời PING
 """
 import struct
 
 PORT = 9034
 MAX_LEN = 65535         # số lớn nhất ghi được trong 2 byte
 MAX_TEXT = 4096         # nội dung tin nhắn, tính bằng byte
-MAX_NAME = 32           # tên người dùng, tính bằng byte
+MAX_NAME = 32           # tên người dùng, tên nhóm, tính bằng byte
 
 # Heartbeat: client gửi PING đều đặn. Bên nào không nghe thấy gì từ bên kia quá
 # DEAD_AFTER giây thì coi như mất kết nối, dù TCP chưa báo lỗi.
@@ -40,8 +54,10 @@ DEAD_AFTER = 6          # giây
 
 # Loại tin: client -> server
 REGISTER, LOGIN, MSG, PM, LIST, KICK, PING = 1, 2, 3, 4, 5, 6, 7
+GROUPS, CREATE, ADD, LEAVE = 8, 9, 10, 11
 # Loại tin: server -> client
 OK, ERROR, WELCOME, CHAT, PRIVATE, USERS, NOTICE, PONG = 101, 102, 103, 104, 105, 106, 107, 108
+GROUP = 109
 
 
 def pack(msg_type, *fields):

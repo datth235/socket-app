@@ -4,9 +4,8 @@ test_chat.py -- kiểm thử chức năng. Mỗi bài test có kết quả đún
 Chạy:  python -m unittest -v test_chat
 
 Mỗi nhóm test tự bật một server thật ở cổng trống, với file tài khoản tạm.
-Không đụng tới server đang chạy hay users.json của bạn.
+Không đụng tới server đang chạy hay users.json, groups.json của bạn.
 """
-import json
 import os
 import socket
 import struct
@@ -17,9 +16,10 @@ import time
 import unittest
 
 from accounts import Accounts
-from packet import (CHAT, DEAD_AFTER, ERROR, KICK, LIST, LOGIN, MAX_TEXT, MSG, NOTICE, OK,
-                    PING, PM, PONG, PRIVATE, REGISTER, USERS, WELCOME, PacketReader, pack,
-                    unpack)
+from groups import Groups
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
+                    LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PRIVATE, REGISTER, USERS,
+                    WELCOME, PacketReader, pack, unpack)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -39,17 +39,16 @@ class Server:
         self.port = free_port()
         self.log_path = os.path.join(self.dir, "server.log")
         users = Accounts(self.accounts)
-        for name in names:                      # người đầu tiên là admin
+        for name in names:
             users.add(name, "mk_" + name, n=2)  # n nhỏ cho test chạy nhanh
-        if names:
-            users.save()
+        users.save()
         self.start()
 
     def start(self):
         self.log_file = open(self.log_path, "a", encoding="utf-8")
         self.process = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "server.py"), "--host", "127.0.0.1",
-             "--port", str(self.port), "--accounts", self.accounts],
+             "--port", str(self.port), "--data", self.dir],
             stdout=self.log_file, stderr=subprocess.STDOUT)
         for _ in range(100):
             try:
@@ -142,7 +141,7 @@ class TestPacket(unittest.TestCase):
 
 
 class ServerCase(unittest.TestCase):
-    NAMES = ("sep", "an", "binh")
+    NAMES = ("sep", "an", "binh", "chi")
 
     def setUp(self):
         self.server = Server(self.NAMES)
@@ -155,19 +154,29 @@ class ServerCase(unittest.TestCase):
         self.assertNotIn("Traceback", self.server.log())
 
     def peer(self, name=None):
+        """Thêm một client. Những người đang online nhận được thông báo "đã online"."""
         peer = Peer(self.server, name)
+        if name:
+            for other in self.peers:
+                self.assertEqual(other.recv(), (NOTICE, [f"{name} đã online"]))
         self.peers.append(peer)
         return peer
 
-    def room(self):
-        """sep (admin), an, binh đều đã vào phòng."""
-        sep = self.peer("sep")
-        an = self.peer("an")
-        self.assertEqual(sep.recv(), (NOTICE, ["an đã vào phòng"]))
-        binh = self.peer("binh")
-        for p in (sep, an):
-            self.assertEqual(p.recv(), (NOTICE, ["binh đã vào phòng"]))
-        return sep, an, binh
+    def team(self):
+        """sep tạo nhóm "doan" rồi thêm an, binh. chi online nhưng ở ngoài nhóm."""
+        people = sep, an, binh, chi = [self.peer(name) for name in self.NAMES]
+        self.assertEqual(sep.ask(CREATE, "doan")[0], OK)
+        sep.send(ADD, "doan", "an")
+        sep.send(ADD, "doan", "binh")
+        for p, count in ((sep, 2), (an, 2), (binh, 1)):
+            for _ in range(count):
+                self.assertEqual(p.recv()[0], NOTICE)
+        return people
+
+    def assert_silent(self, *people):
+        """Không nhận được gì trước câu trả lời PONG."""
+        for p in people:
+            self.assertEqual(p.ask(PING), (PONG, []))
 
 
 class TestAccount(ServerCase):
@@ -177,7 +186,7 @@ class TestAccount(ServerCase):
         self.assertEqual(p.error(REGISTER, "Đạt", "khac1"), "NAME_TAKEN")
         self.assertEqual(p.error(LOGIN, "Đạt", "sai1"), "BAD_LOGIN")
         self.assertEqual(p.error(LOGIN, "khong_co", "sai1"), "BAD_LOGIN")
-        self.assertEqual(p.ask(LOGIN, "Đạt", "mật khẩu"), (WELCOME, ["Đạt", "user"]))
+        self.assertEqual(p.ask(LOGIN, "Đạt", "mật khẩu"), (WELCOME, ["Đạt"]))
         self.assertEqual(p.error(LOGIN, "Đạt", "mật khẩu"), "ALREADY_LOGGED_IN")
 
     def test_bad_names(self):
@@ -186,91 +195,148 @@ class TestAccount(ServerCase):
             self.assertEqual(p.error(REGISTER, name, "1234"), "BAD_NAME")
         self.assertEqual(p.error(REGISTER, "ngan", "123"), "BAD_PASSWORD")
 
-    def test_first_account_is_admin_and_password_is_hashed(self):
-        server = Server()
-        try:
-            p = Peer(server)
-            p.ask(REGISTER, "dau", "bimat1")
-            p.ask(REGISTER, "sau", "bimat2")
-            self.assertEqual(p.ask(LOGIN, "dau", "bimat1"), (WELCOME, ["dau", "admin"]))
-            p.close()
-            with open(server.accounts, encoding="utf-8") as f:
-                text = f.read()
-            self.assertNotIn("bimat", text)
-            self.assertEqual(json.loads(text)["sau"]["role"], "user")
-            server.stop()                   # tài khoản còn nguyên sau khi chạy lại server
-            server.start()
-            p = Peer(server)
-            self.assertEqual(p.ask(LOGIN, "sau", "bimat2"), (WELCOME, ["sau", "user"]))
-            p.close()
-        finally:
-            server.stop()
+    def test_password_is_hashed(self):
+        self.peer().ask(REGISTER, "moi", "bimat")
+        with open(self.server.accounts, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("moi", text)
+        self.assertNotIn("bimat", text)
+
+    def test_everyone_sees_everyone(self):
+        an = self.peer("an")
+        self.peer("binh")
+        self.assertEqual(an.ask(LIST), (USERS, ["an", "online", "binh", "online",
+                                                "chi", "offline", "sep", "offline"]))
 
     def test_login_elsewhere_replaces_old_session(self):
-        sep, an, _ = self.room()
-        an2 = self.peer("an")
+        sep = self.peer("sep")
+        an = self.peer("an")
+        an2 = Peer(self.server, "an")
+        self.peers.append(an2)
         self.assertEqual(an.recv()[1][0], "REPLACED")
         self.assertEqual(an.recv(), "CLOSED")
-        self.assertEqual(sep.ask(LIST), (USERS, ["an", "binh", "sep"]))
-        an2.send(MSG, "vẫn chat được")
-        self.assertEqual(sep.recv(), (CHAT, ["an", "vẫn chat được"]))
+        self.assertEqual(an2.ask(PM, "sep", "vẫn chat được")[0], OK)
+        # không có thông báo online/offline thừa nào chen vào
+        self.assertEqual(sep.recv(), (PRIVATE, ["an", "vẫn chat được"]))
 
 
 class TestPermission(ServerCase):
     def test_guest(self):
-        p = self.peer()
-        for packet in ((MSG, "hi"), (PM, "an", "hi"), (LIST,), (KICK, "an")):
-            self.assertEqual(p.error(*packet), "NOT_LOGGED_IN")
-        self.assertEqual(p.ask(PING), (PONG, []))
+        self.team()
+        guest = self.peer()
+        for packet in ((LIST,), (PM, "an", "hi"), (MSG, "doan", "hi"), (GROUPS,), (CREATE, "x"),
+                       (ADD, "doan", "chi"), (KICK, "doan", "an"), (LEAVE, "doan")):
+            self.assertEqual(guest.error(*packet), "NOT_LOGGED_IN")
+        self.assertEqual(guest.ask(PING), (PONG, []))
 
-    def test_user_cannot_kick(self):
-        _, an, binh = self.room()
-        self.assertEqual(an.error(KICK, "binh"), "NO_PERMISSION")
-        self.assertEqual(binh.ask(PING), (PONG, []))        # binh vẫn còn kết nối
+    def test_outsider(self):
+        sep, an, binh, chi = self.team()
+        for packet in ((MSG, "doan", "hi"), (ADD, "doan", "chi"), (KICK, "doan", "an"),
+                       (LEAVE, "doan"), (MSG, "khong_co", "hi")):
+            self.assertEqual(chi.error(*packet), "NOT_MEMBER")
+        self.assert_silent(sep, an, binh)
 
-    def test_admin_kick(self):
-        sep, an, binh = self.room()
-        self.assertEqual(sep.ask(KICK, "binh"), (NOTICE, ["binh bị sep đưa ra khỏi phòng"]))
-        self.assertEqual(binh.recv()[1][0], "KICKED")
-        self.assertEqual(binh.recv(), "CLOSED")
+    def test_member_is_not_admin(self):
+        sep, an, binh, chi = self.team()
+        self.assertEqual(an.error(ADD, "doan", "chi"), "NO_PERMISSION")
+        self.assertEqual(an.error(KICK, "doan", "binh"), "NO_PERMISSION")
+        self.assert_silent(sep, binh, chi)
+
+    def test_admin_only_in_own_group(self):
+        """Ai tạo nhóm thì là admin nhóm đó, không có quyền gì ở nhóm khác."""
+        sep, an, _, _ = self.team()
+        self.assertEqual(an.ask(CREATE, "nhom_an")[0], OK)
+        an.send(ADD, "nhom_an", "sep")
+        self.assertEqual(sep.recv(), (NOTICE, ["[nhom_an] an đã thêm sep"]))
+        an.recv()
+        self.assertEqual(sep.error(KICK, "nhom_an", "an"), "NO_PERMISSION")
+        self.assertEqual(an.error(KICK, "doan", "sep"), "NO_PERMISSION")
+        an.send(GROUPS)
+        self.assertEqual(an.recv(), (GROUP, ["doan", "sep", "sep, an, binh"]))
+        self.assertEqual(an.recv(), (GROUP, ["nhom_an", "an", "an, sep"]))
+        self.assertEqual(an.recv()[0], OK)
+
+
+class TestGroup(ServerCase):
+    def test_create_and_add_errors(self):
+        sep, _, _, chi = self.team()
+        self.assertEqual(chi.error(CREATE, "doan"), "NAME_TAKEN")
+        self.assertEqual(chi.error(CREATE, "có cách"), "BAD_NAME")
+        self.assertEqual(sep.error(ADD, "doan", "an"), "ALREADY_MEMBER")
+        self.assertEqual(sep.error(ADD, "doan", "khong_co"), "NO_USER")
+        self.assertEqual(sep.error(KICK, "doan", "chi"), "NO_USER")
+        self.assertEqual(sep.error(KICK, "doan", "sep"), "BAD_REQUEST")
+
+    def test_kick(self):
+        sep, an, binh, _ = self.team()
+        sep.send(KICK, "doan", "binh")
+        for p in (sep, an, binh):                           # người bị đuổi cũng được báo
+            self.assertEqual(p.recv(), (NOTICE, ["[doan] sep đã đưa binh ra khỏi nhóm"]))
+        sep.send(MSG, "doan", "còn hai người")
+        self.assertEqual(an.recv(), (CHAT, ["doan", "sep", "còn hai người"]))
+        self.assert_silent(binh)                            # vẫn online nhưng không nhận tin nhóm
+        self.assertEqual(binh.error(MSG, "doan", "hi"), "NOT_MEMBER")
+
+    def test_admin_leaves(self):
+        sep, an, binh, _ = self.team()
+        sep.send(LEAVE, "doan")
+        sep.recv()
+        for p in (an, binh):
+            self.assertEqual(p.recv(), (NOTICE, ["[doan] sep đã rời nhóm"]))
+            self.assertEqual(p.recv(), (NOTICE, ["[doan] an là admin mới"]))
+        an.send(KICK, "doan", "binh")                       # an giờ có quyền admin
         self.assertEqual(an.recv()[0], NOTICE)
-        self.assertEqual(sep.ask(LIST), (USERS, ["an", "sep"]))
-        self.assertEqual(sep.error(KICK, "binh"), "USER_OFFLINE")
-        self.assertEqual(sep.error(KICK, "sep"), "BAD_REQUEST")
+        an.send(LEAVE, "doan")                              # người cuối cùng rời đi
+        an.recv()
+        self.assertEqual(sep.ask(CREATE, "doan")[0], OK)    # nhóm đã bị xóa, tên dùng lại được
+
+    def test_groups_survive_restart(self):
+        self.team()
+        for p in self.peers:
+            p.close()
+        self.peers.clear()
+        self.server.stop()
+        self.server.start()
+        sep, binh = self.peer("sep"), self.peer("binh")
+        sep.recv()
+        binh.send(MSG, "doan", "nhóm vẫn còn")
+        self.assertEqual(sep.recv(), (CHAT, ["doan", "binh", "nhóm vẫn còn"]))
 
 
 class TestChat(ServerCase):
-    def test_group(self):
-        sep, an, binh = self.room()
-        guest = self.peer()
-        an.send(MSG, "chào cả nhà")
-        self.assertEqual(sep.recv(), (CHAT, ["an", "chào cả nhà"]))
-        self.assertEqual(binh.recv(), (CHAT, ["an", "chào cả nhà"]))
-        self.assertIsNone(an.recv(0.3))         # người gửi không nhận lại
-        self.assertIsNone(guest.recv(0.3))      # khách chưa đăng nhập không đọc được
+    def test_group_message(self):
+        sep, an, binh, chi = self.team()
+        an.send(MSG, "doan", "chào cả nhóm")
+        for p in (sep, binh):
+            self.assertEqual(p.recv(), (CHAT, ["doan", "an", "chào cả nhóm"]))
+        self.assert_silent(an, chi)             # người gửi và người ngoài nhóm không nhận
 
     def test_private(self):
-        sep, an, binh = self.room()
-        self.assertEqual(an.ask(PM, "binh", "bí mật")[0], OK)
-        self.assertEqual(binh.recv(), (PRIVATE, ["an", "bí mật"]))
-        self.assertIsNone(sep.recv(0.3))        # người khác không nhận được
-        self.assertEqual(an.error(PM, "khong_co", "hi"), "USER_OFFLINE")
+        sep, an, binh, chi = self.team()
+        self.assertEqual(chi.ask(PM, "binh", "bí mật")[0], OK)      # không cần chung nhóm
+        self.assertEqual(binh.recv(), (PRIVATE, ["chi", "bí mật"]))
+        self.assert_silent(sep, an)
+        self.assertEqual(an.error(PM, "khong_co", "hi"), "NO_USER")
+        chi.close()
+        self.assertEqual(an.recv(), (NOTICE, ["chi đã offline"]))
+        self.assertEqual(an.error(PM, "chi", "hi"), "USER_OFFLINE")
 
     def test_text_limits(self):
-        _, an, binh = self.room()
-        an.send(MSG, "x" * MAX_TEXT)
-        self.assertEqual(binh.recv(), (CHAT, ["an", "x" * MAX_TEXT]))
-        for text in ("x" * (MAX_TEXT + 1), "", "  ", "a\n[sep] giả mạo"):
-            self.assertEqual(an.error(MSG, text), "BAD_TEXT")
+        _, an, binh, _ = self.team()
+        an.send(MSG, "doan", "x" * MAX_TEXT)
+        self.assertEqual(binh.recv(), (CHAT, ["doan", "an", "x" * MAX_TEXT]))
+        for text in ("x" * (MAX_TEXT + 1), "", "  ", "a\n[doan] sep: giả mạo"):
+            self.assertEqual(an.error(MSG, "doan", text), "BAD_TEXT")
+            self.assertEqual(an.error(PM, "binh", text), "BAD_TEXT")
 
     def test_framing_over_tcp(self):
-        _, an, binh = self.room()
-        for byte in pack(MSG, "cắt đôi"):       # mỗi lần gửi đúng 1 byte
+        _, an, binh, _ = self.team()
+        for byte in pack(MSG, "doan", "cắt đôi"):           # mỗi lần gửi đúng 1 byte
             an.sock.sendall(bytes([byte]))
             time.sleep(0.002)
-        self.assertEqual(binh.recv(), (CHAT, ["an", "cắt đôi"]))
-        an.sock.sendall(b"".join(pack(MSG, f"tin {i}") for i in range(300)))    # dính 300 tin
-        self.assertEqual([binh.recv()[1][1] for _ in range(300)],
+        self.assertEqual(binh.recv(), (CHAT, ["doan", "an", "cắt đôi"]))
+        an.sock.sendall(b"".join(pack(MSG, "doan", f"tin {i}") for i in range(300)))
+        self.assertEqual([binh.recv()[1][2] for _ in range(300)],
                          [f"tin {i}" for i in range(300)])
 
     def test_bad_requests(self):
@@ -283,14 +349,15 @@ class TestChat(ServerCase):
 
 class TestDisconnect(ServerCase):
     def test_fin_and_rst(self):
-        sep, an, binh = self.room()
+        sep, an, binh, chi = self.team()
         an.close()                                          # FIN
-        self.assertEqual(sep.recv(), (NOTICE, ["an đã rời phòng"]))
+        self.assertEqual(sep.recv(), (NOTICE, ["an đã offline"]))
         linger = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
         binh.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
         binh.close()                                        # RST
-        self.assertEqual(sep.recv(), (NOTICE, ["binh đã rời phòng"]))
-        self.assertEqual(sep.ask(LIST), (USERS, ["sep"]))
+        self.assertEqual(sep.recv(), (NOTICE, ["binh đã offline"]))
+        self.assertEqual(sep.ask(LIST), (USERS, ["an", "offline", "binh", "offline",
+                                                 "chi", "online", "sep", "online"]))
 
     def test_silent_client_is_dropped(self):
         silent = self.peer("an")                            # không gửi PING
@@ -299,8 +366,10 @@ class TestDisconnect(ServerCase):
         self.assertAlmostEqual(time.monotonic() - start, DEAD_AFTER, delta=1.5)
 
     def test_slow_reader_does_not_block_others(self):
-        sep, an, binh = self.room()                         # binh không bao giờ đọc
-        data = pack(MSG, "x" * MAX_TEXT)
+        sep, an, binh, chi = self.team()                    # binh không bao giờ đọc
+        chi.close()
+        self.assertEqual(sep.recv()[0], NOTICE)
+        data = pack(MSG, "doan", "x" * MAX_TEXT)
         slowest, dropped = 0, False
         for _ in range(20000):
             start = time.monotonic()
@@ -311,7 +380,7 @@ class TestDisconnect(ServerCase):
                 packet = sep.recv()
                 self.assertIn(packet[0], (CHAT, PONG, NOTICE))
                 waiting.discard(packet[0])
-                dropped = dropped or packet == (NOTICE, ["binh đã rời phòng"])
+                dropped = dropped or packet == (NOTICE, ["binh đã offline"])
             slowest = max(slowest, time.monotonic() - start)
             if dropped:
                 break
@@ -325,11 +394,14 @@ class TestDisconnect(ServerCase):
 
     def test_100_clients_and_no_leak(self):
         names = [f"u{i}" for i in range(100)]
+        self.server.stop()
         users = Accounts(self.server.accounts)
         for name in names:
             users.add(name, "mk_" + name, n=2)
         users.save()
-        self.server.stop()
+        everyone = Groups(os.path.join(self.server.dir, "groups.json"))
+        everyone.groups["dong"] = {"admin": "u0", "members": names}
+        everyone.save()
         self.server.start()
 
         def open_files():
@@ -339,11 +411,11 @@ class TestDisconnect(ServerCase):
         time.sleep(0.3)
         before = open_files() if linux else 0
         peers = [Peer(self.server, name) for name in names]
-        peers[0].send(MSG, "đông quá")
+        peers[0].send(MSG, "dong", "đông quá")
         for p in peers[1:]:
             while (packet := p.recv())[0] == NOTICE:
                 pass
-            self.assertEqual(packet, (CHAT, ["u0", "đông quá"]))
+            self.assertEqual(packet, (CHAT, ["dong", "u0", "đông quá"]))
         for p in peers:
             p.close()
         time.sleep(1)
@@ -398,27 +470,44 @@ class TestClientProgram(unittest.TestCase):
     def test_all_commands(self):
         sep, sep_out = self.client()
         an, an_out = self.client()
-        self.type(an, "chưa đăng nhập")
+        self.type(an, "/users")
         self.expect(an_out, "LỖI NOT_LOGGED_IN")
+        self.type(an, "/register an2 1234")
+        self.expect(an_out, "đã tạo tài khoản an2")
         self.type(sep, "/login sep mk_sep")
-        self.expect(sep_out, "vai trò: admin")
+        self.expect(sep_out, "xin chào sep")
         self.type(an, "/login an mk_an")
-        self.expect(an_out, "vai trò: user")
-        self.type(an, "chào nhóm")
-        self.expect(sep_out, "[an] chào nhóm")
+        self.expect(sep_out, "* an đã online")
+        self.type(sep, "/users")
+        self.expect(sep_out, "Có 3 người, 2 đang online:")
+        self.expect(sep_out, "○ an2")
         self.type(sep, "/pm an chỉ mình bạn thấy")
-        self.expect(an_out, "[sep -> riêng bạn] chỉ mình bạn thấy")
-        self.type(an, "/list")
-        self.expect(an_out, "Đang online (2): an, sep")
-        self.type(an, "/pm sep")
-        self.expect(an_out, "sai lệnh")
+        self.expect(an_out, "[riêng] sep: chỉ mình bạn thấy")
+
+        self.type(an, "chưa chọn nhóm mà gõ")
+        self.expect(an_out, "chưa chọn nhóm")
+        self.type(sep, "/create doan")
+        self.expect(sep_out, "đã tạo nhóm doan, bạn là admin")
+        self.type(sep, "/add an")
+        self.expect(an_out, "* [doan] sep đã thêm an")
+        self.type(an, "/chat doan")
+        self.type(an, "chào nhóm")
+        self.expect(sep_out, "[doan] an: chào nhóm")
+        self.type(an, "/groups")
+        self.expect(an_out, "doan: admin sep, thành viên sep, an")
+        self.type(an, "/kick sep")
+        self.expect(an_out, "LỖI NO_PERMISSION")
         self.type(sep, "/kick an")
-        self.expect(an_out, "LỖI KICKED")
-        self.expect(an_out, "đã kết nối", times=2)          # nối lại nhưng không tự đăng nhập
-        self.type(an, "/list")
-        self.expect(an_out, "LỖI NOT_LOGGED_IN", times=2)
+        self.expect(an_out, "sep đã đưa an ra khỏi nhóm")
+        self.type(an, "còn nói được không")
+        self.expect(an_out, "LỖI NOT_MEMBER")
+        self.type(sep, "/leave")
+        self.expect(sep_out, "* [doan] sep đã rời nhóm")
+        self.type(sep, "/pm an")
+        self.expect(sep_out, "sai lệnh")
         self.type(sep, "/quit")
         self.assertEqual(sep.wait(5), 0)
+        self.expect(an_out, "* sep đã offline")
 
     def test_reconnect_after_server_restart(self):
         sep, sep_out = self.client()
@@ -427,6 +516,10 @@ class TestClientProgram(unittest.TestCase):
         self.expect(sep_out, "xin chào sep")
         self.type(an, "/login an mk_an")
         self.expect(an_out, "xin chào an")
+        self.type(sep, "/create doan")
+        self.type(sep, "/add an")
+        self.expect(an_out, "sep đã thêm an")
+        self.type(an, "/chat doan")
 
         self.server.stop()
         self.expect(an_out, "mất kết nối")
@@ -435,8 +528,8 @@ class TestClientProgram(unittest.TestCase):
         self.server.start()
         self.expect(sep_out, "xin chào sep", times=2)       # tự đăng nhập lại
         self.expect(an_out, "xin chào an", times=2)
-        self.type(an, "tôi quay lại rồi")
-        self.expect(sep_out, "[an] tôi quay lại rồi")
+        self.type(an, "tôi quay lại rồi")                   # vẫn ở trong nhóm cũ
+        self.expect(sep_out, "[doan] an: tôi quay lại rồi")
 
 
 if __name__ == "__main__":

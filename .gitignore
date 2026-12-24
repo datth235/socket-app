@@ -8,3 +8,4 @@ do_dac/
 
 # Tài khoản người dùng do server tạo ra, không đưa lên GitHub
 users.json*
+groups.json*

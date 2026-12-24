@@ -1,5 +1,8 @@
 """
-server.py -- server chat nhiều người, 1 luồng, dùng select() (Beej mục 7.3).
+server.py -- server chat nội bộ, 1 luồng, dùng select() (Beej mục 7.3).
+
+Mọi tài khoản đều thấy nhau và nhắn riêng được cho nhau. Chat nhóm thì chỉ thành viên
+của nhóm mới gửi và nhận được. Người tạo nhóm là admin của nhóm đó.
 
 Chạy:  python server.py                 (dừng: Ctrl-C)
        python server.py --port 5000     đổi cổng
@@ -13,12 +16,14 @@ import sys
 import time
 
 from accounts import Accounts
-from packet import (CHAT, DEAD_AFTER, ERROR, KICK, LIST, LOGIN, MAX_NAME, MAX_TEXT, MSG,
-                    NOTICE, OK, PING, PM, PONG, PORT, PRIVATE, REGISTER, USERS, WELCOME,
-                    PacketReader, pack)
+from groups import Groups
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
+                    LOGIN, MAX_NAME, MAX_TEXT, MSG, NOTICE, OK, PING, PM, PONG, PORT, PRIVATE,
+                    REGISTER, USERS, WELCOME, PacketReader, pack)
 
 MAX_CLIENTS = 500               # select() trên Windows chỉ theo dõi được 512 socket
 MAX_OUTBUF = 1024 * 1024        # client để dồn quá 1 MB chưa nhận thì bị ngắt
+MAX_ACCOUNTS = 1000             # để danh sách tài khoản luôn vừa trong một gói (64 KB)
 
 
 class Client:
@@ -28,7 +33,6 @@ class Client:
         self.addr = addr
         self.number = number                # số hiệu socket do hệ điều hành cấp, dùng cho --trace
         self.name = ""                      # rỗng = CHƯA đăng nhập
-        self.role = ""                      # "user" hoặc "admin"
         self.reader = PacketReader()        # byte nhận được, chờ ghép thành gói
         self.outbuf = bytearray()           # byte chờ gửi đi
         self.last_seen = time.monotonic()   # lần cuối nghe thấy client này
@@ -38,9 +42,11 @@ class Client:
         return self.name or f"{self.addr[0]}:{self.addr[1]}"
 
 
-clients = {}        # socket -> Client. Đây là bảng "socket nào là của ai".
+clients = {}        # socket -> Client, mọi kết nối
+online = {}         # tên -> Client, chỉ những người đã đăng nhập
 accounts = None     # Accounts, tạo trong main()
 tracing = False     # True khi chạy với --trace
+groups = None       # Groups, tạo trong main()
 
 
 def log(text):
@@ -74,12 +80,12 @@ def send(client, msg_type, *fields):
     queue(client, pack(msg_type, *fields))
 
 
-def broadcast(msg_type, *fields, exclude=None):
-    """Gửi cho mọi người ĐÃ ĐĂNG NHẬP, trừ exclude."""
+def send_many(names, exclude, msg_type, *fields):
+    """Gửi cho những người trong names đang online, trừ người tên exclude."""
     data = pack(msg_type, *fields)          # đóng gói một lần, dùng cho mọi người
-    for client in clients.values():
-        if client.name and client is not exclude:
-            queue(client, data)
+    for name in names:
+        if name != exclude and name in online:
+            queue(online[name], data)
 
 
 def flush(sock):
@@ -101,21 +107,6 @@ def flush(sock):
 
 # ---------- Tiện ích ----------
 
-def find_online(name):
-    """Tra bảng: tên -> Client. Trả về None nếu người đó không online."""
-    for client in clients.values():
-        if client.name == name:
-            return client
-    return None
-
-
-def close_session(client, code, text):
-    """Đuổi một người đang online: báo lý do, gửi xong thì đóng kết nối."""
-    client.name = ""                        # từ giờ không còn tính là online
-    send(client, ERROR, code, text)
-    client.closing = True
-
-
 def valid_name(name):
     return (name.replace("_", "").isalnum()             # chữ, số, dấu _; không có dấu cách
             and len(name.encode("utf-8")) <= MAX_NAME)
@@ -133,11 +124,15 @@ BAD_TEXT = ("BAD_TEXT", f"tin rỗng, dài quá {MAX_TEXT} byte hoặc có ký t
 
 # ---------- Các chức năng ----------
 
+# Tài khoản
+
 def do_register(client, name, password):
     if not valid_name(name):
         send(client, ERROR, "BAD_NAME", f"tên chỉ gồm chữ, số, dấu _ và tối đa {MAX_NAME} byte")
     elif not 4 <= len(password) <= 64:
         send(client, ERROR, "BAD_PASSWORD", "mật khẩu phải dài 4-64 ký tự")
+    elif len(accounts.users) >= MAX_ACCOUNTS:
+        send(client, ERROR, "SERVER_FULL", "server đã đủ số tài khoản")
     elif not accounts.register(name, password):
         send(client, ERROR, "NAME_TAKEN", f"tên {name} đã có người dùng")
     else:
@@ -149,8 +144,7 @@ def do_login(client, name, password):
     if client.name:
         send(client, ERROR, "ALREADY_LOGGED_IN", f"bạn đang đăng nhập là {client.name}")
         return
-    role = accounts.check(name, password)
-    if role is None:
+    if not accounts.check(name, password):
         # Không nói rõ sai tên hay sai mật khẩu, để người lạ không dò được tên nào tồn tại.
         log(f"{client} đăng nhập sai")
         send(client, ERROR, "BAD_LOGIN", "sai tên hoặc mật khẩu")
@@ -158,78 +152,151 @@ def do_login(client, name, password):
 
     # Phiên cũ còn đó thường là do mạng đứt mà server chưa kịp biết.
     # Người mới có đúng mật khẩu nên được thay thế phiên cũ, nhờ vậy kết nối lại được ngay.
-    old = find_online(name)
-    if old is not None:
-        log(f"{name} đăng nhập ở nơi khác, đóng phiên cũ {old.addr[0]}:{old.addr[1]}")
-        close_session(old, "REPLACED", "tài khoản vừa đăng nhập ở nơi khác")
-
-    log(f"{client} đăng nhập là {name} ({role})")
-    client.name, client.role = name, role       # từ đây, socket này LÀ của name
-    trace("LOGIN", f"socket #{client.number} là của {name}")
-    send(client, WELCOME, name, role)
+    old = online.get(name)
+    log(f"{client} đăng nhập là {name}")
+    client.name = name                          # từ đây, kết nối này LÀ của name
+    online[name] = client
+    send(client, WELCOME, name)
     if old is None:
-        broadcast(NOTICE, f"{name} đã vào phòng", exclude=client)
-
-
-def do_msg(client, text):
-    if not valid_text(text):
-        send(client, ERROR, *BAD_TEXT)
-        return
-    log(f"{client} -> nhóm: {len(text.encode('utf-8'))} byte")
-    if tracing:
-        targets = [f"#{c.number} ({c})" for c in clients.values() if c.name and c is not client]
-        trace("ROUTE", f"{client} -> nhóm: dùng socket {', '.join(targets) or '(không có ai)'}")
-    # Người gửi do server điền, client không tự khai được nên không mạo danh được.
-    broadcast(CHAT, client.name, text, exclude=client)
-
-
-def do_pm(client, to, text):
-    target = find_online(to)
-    if not valid_text(text):
-        send(client, ERROR, *BAD_TEXT)
-    elif target is None:
-        send(client, ERROR, "USER_OFFLINE", f"{to} không online, tin chưa được gửi")
+        send_many(online, name, NOTICE, f"{name} đã online")
     else:
-        log(f"{client} -> {to}: {len(text.encode('utf-8'))} byte")
-        trace("ROUTE", f"{client} -> {to}: dùng socket #{target.number}")
-        send(target, PRIVATE, client.name, text)
-        send(client, OK, f"đã chuyển tin cho {to}")
+        log(f"đóng phiên cũ của {name} ở {old.addr[0]}:{old.addr[1]}")
+        old.name = ""                           # để lúc đóng không báo nhầm "đã offline"
+        send(old, ERROR, "REPLACED", "tài khoản vừa đăng nhập ở nơi khác")
+        old.closing = True
 
 
 def do_list(client):
-    send(client, USERS, *sorted(c.name for c in clients.values() if c.name))
-
-
-def do_kick(client, name):
-    target = find_online(name)
-    if target is None:
-        send(client, ERROR, "USER_OFFLINE", f"{name} không online")
-    elif target is client:
-        send(client, ERROR, "BAD_REQUEST", "không thể tự đuổi mình")
-    else:
-        log(f"{client} đuổi {name}")
-        close_session(target, "KICKED", f"bạn bị {client.name} đưa ra khỏi phòng")
-        broadcast(NOTICE, f"{name} bị {client.name} đưa ra khỏi phòng")
+    fields = []
+    for name in sorted(accounts.users):
+        fields += [name, "online" if name in online else "offline"]
+    send(client, USERS, *fields)
 
 
 def do_ping(client):
     send(client, PONG)
 
 
+# Nhắn tin. Người gửi do server điền, client không tự khai được nên không mạo danh được.
+
+def do_pm(client, to, text):
+    if not valid_text(text):
+        send(client, ERROR, *BAD_TEXT)
+    elif to not in accounts.users:
+        send(client, ERROR, "NO_USER", f"không có tài khoản {to}")
+    elif to not in online:
+        send(client, ERROR, "USER_OFFLINE", f"{to} không online, tin chưa được gửi")
+    else:
+        log(f"{client} -> {to}: {len(text.encode('utf-8'))} byte")
+        send(online[to], PRIVATE, client.name, text)
+        send(client, OK, f"đã chuyển tin cho {to}")
+
+
+def do_msg(client, group, text):
+    if not is_member(client, group):
+        return
+    if not valid_text(text):
+        send(client, ERROR, *BAD_TEXT)
+        return
+    log(f"{client} -> nhóm {group}: {len(text.encode('utf-8'))} byte")
+    send_many(groups.members(group), client.name, CHAT, group, client.name, text)
+
+
+# Nhóm
+
+def is_member(client, group):
+    """Kiểm tra client có trong nhóm không, nếu không thì báo lỗi luôn."""
+    if client.name in groups.members(group):
+        return True
+    send(client, ERROR, "NOT_MEMBER", f"bạn không ở trong nhóm {group}")
+    return False
+
+
+def is_admin(client, group):
+    """Kiểm tra client có phải admin của nhóm không, nếu không thì báo lỗi luôn."""
+    if not is_member(client, group):
+        return False
+    if client.name == groups.admin(group):
+        return True
+    send(client, ERROR, "NO_PERMISSION",
+         f"chỉ admin nhóm {group} ({groups.admin(group)}) mới làm được việc này")
+    return False
+
+
+def do_groups(client):
+    mine = groups.of(client.name)
+    for group in mine:
+        send(client, GROUP, group, groups.admin(group), ", ".join(groups.members(group)))
+    send(client, OK, f"bạn đang ở {len(mine)} nhóm")
+
+
+def do_create(client, group):
+    if not valid_name(group):
+        send(client, ERROR, "BAD_NAME", f"tên chỉ gồm chữ, số, dấu _ và tối đa {MAX_NAME} byte")
+    elif not groups.create(group, client.name):
+        send(client, ERROR, "NAME_TAKEN", f"đã có nhóm tên {group}")
+    else:
+        log(f"{client} tạo nhóm {group}")
+        send(client, OK, f"đã tạo nhóm {group}, bạn là admin")
+
+
+def do_add(client, group, name):
+    if not is_admin(client, group):
+        return
+    if name not in accounts.users:
+        send(client, ERROR, "NO_USER", f"không có tài khoản {name}")
+    elif name in groups.members(group):
+        send(client, ERROR, "ALREADY_MEMBER", f"{name} đã ở trong nhóm {group}")
+    else:
+        log(f"{client} thêm {name} vào nhóm {group}")
+        groups.add(group, name)
+        send_many(groups.members(group), None, NOTICE, f"[{group}] {client.name} đã thêm {name}")
+
+
+def do_kick(client, group, name):
+    if not is_admin(client, group):
+        return
+    if name == client.name:
+        send(client, ERROR, "BAD_REQUEST", "không thể tự đuổi mình, hãy dùng lệnh rời nhóm")
+    elif name not in groups.members(group):
+        send(client, ERROR, "NO_USER", f"{name} không ở trong nhóm {group}")
+    else:
+        log(f"{client} đuổi {name} khỏi nhóm {group}")
+        # Báo trước khi xóa, để cả người bị đuổi cũng nhận được thông báo.
+        send_many(groups.members(group), None, NOTICE,
+                  f"[{group}] {client.name} đã đưa {name} ra khỏi nhóm")
+        groups.remove(group, name)
+
+
+def do_leave(client, group):
+    if not is_member(client, group):
+        return
+    log(f"{client} rời nhóm {group}")
+    was_admin = groups.admin(group) == client.name
+    send_many(groups.members(group), None, NOTICE, f"[{group}] {client.name} đã rời nhóm")
+    groups.remove(group, client.name)
+    if was_admin and groups.members(group):
+        send_many(groups.members(group), None, NOTICE,
+                  f"[{group}] {groups.admin(group)} là admin mới")
+
+
 # ---------- Phân quyền ----------
-# loại tin -> (hàm xử lý, số trường, quyền tối thiểu)
+# Có 4 mức: khách -> đã đăng nhập -> thành viên nhóm -> admin nhóm.
+# Bảng này chặn mức đầu tiên. Hai mức sau tùy từng nhóm nên is_member() và is_admin() lo.
 
-GUEST, USER, ADMIN = 0, 1, 2                    # khách chưa đăng nhập < user < admin
-LEVEL = {"": GUEST, "user": USER, "admin": ADMIN}
-
+# loại tin -> (hàm xử lý, số trường, có cần đăng nhập không)
 COMMANDS = {
-    REGISTER: (do_register, 2, GUEST),
-    LOGIN:    (do_login,    2, GUEST),
-    PING:     (do_ping,     0, GUEST),
-    MSG:      (do_msg,      1, USER),
-    PM:       (do_pm,       2, USER),
-    LIST:     (do_list,     0, USER),
-    KICK:     (do_kick,     1, ADMIN),
+    REGISTER: (do_register, 2, False),
+    LOGIN:    (do_login,    2, False),
+    PING:     (do_ping,     0, False),
+    LIST:     (do_list,     0, True),
+    PM:       (do_pm,       2, True),
+    MSG:      (do_msg,      2, True),
+    GROUPS:   (do_groups,   0, True),
+    CREATE:   (do_create,   1, True),
+    ADD:      (do_add,      2, True),
+    KICK:     (do_kick,     2, True),
+    LEAVE:    (do_leave,    1, True),
 }
 
 
@@ -237,12 +304,9 @@ def handle_packet(client, msg_type, fields):
     if msg_type not in COMMANDS:
         send(client, ERROR, "BAD_REQUEST", f"không có loại tin {msg_type}")
         return
-    handler, field_count, need = COMMANDS[msg_type]
-    level = LEVEL[client.role]
-    if level < need and level == GUEST:
+    handler, field_count, need_login = COMMANDS[msg_type]
+    if need_login and not client.name:
         send(client, ERROR, "NOT_LOGGED_IN", "bạn phải đăng nhập trước")
-    elif level < need:
-        send(client, ERROR, "NO_PERMISSION", "chỉ admin mới dùng được lệnh này")
     elif len(fields) != field_count:
         send(client, ERROR, "BAD_REQUEST", "sai số trường")
     else:
@@ -289,7 +353,8 @@ def drop_client(sock, reason):
     trace("CLOSE", f"socket #{client.number} ({client})")
     log(f"{client} ngắt kết nối: {reason}, còn {len(clients)} kết nối")
     if client.name:
-        broadcast(NOTICE, f"{client.name} đã rời phòng")
+        del online[client.name]
+        send_many(online, None, NOTICE, f"{client.name} đã offline")
 
 
 def handle_client_data(sock):
@@ -305,7 +370,7 @@ def handle_client_data(sock):
         drop_client(sock, "client đóng kết nối")
         return
     if client.closing:
-        return                                  # đang bị đuổi, không xử lý lệnh nữa
+        return                                  # phiên cũ đã bị thay thế, bỏ qua lệnh
 
     client.last_seen = time.monotonic()
     if tracing and data not in HEARTBEAT:
@@ -333,22 +398,24 @@ def drop_dead_clients():
 
 
 def main():
-    global accounts, tracing
+    global accounts, groups, tracing
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description="Server chat")
     parser.add_argument("--host", default="", help="mặc định: nghe trên mọi card mạng")
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--accounts", default=os.path.join(here, "users.json"))
     parser.add_argument("--trace", action="store_true", help="in từng bước của socket")
+    parser.add_argument("--data", default=here, help="thư mục chứa users.json và groups.json")
     args = parser.parse_args()
     tracing = args.trace
 
     # Để log tiếng Việt và hiện ngay, kể cả khi ghi ra file.
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    accounts = Accounts(args.accounts)
+    accounts = Accounts(os.path.join(args.data, "users.json"))
+    groups = Groups(os.path.join(args.data, "groups.json"))
     listener = make_listener(args.host, args.port)
-    log(f"đang nghe ở cổng {args.port}, có {len(accounts.users)} tài khoản")
     trace("LISTEN", f"socket #{listener.fileno()} chỉ để chờ kết nối mới")
+    log(f"đang nghe ở cổng {args.port}, có {len(accounts.users)} tài khoản, "
+        f"{len(groups.groups)} nhóm")
 
     while True:
         # Ngủ tới khi có socket đọc được, hoặc socket đang có dữ liệu chờ gửi mà gửi được.

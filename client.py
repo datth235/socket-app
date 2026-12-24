@@ -14,9 +14,9 @@ import sys
 import threading
 import time
 
-from packet import (CHAT, DEAD_AFTER, ERROR, KICK, LIST, LOGIN, MAX_TEXT, MSG, NOTICE, OK,
-                    PING, PING_EVERY, PM, PONG, PORT, PRIVATE, REGISTER, USERS, WELCOME,
-                    PacketReader, pack)
+from packet import (ADD, CHAT, CREATE, DEAD_AFTER, ERROR, GROUP, GROUPS, KICK, LEAVE, LIST,
+                    LOGIN, MAX_TEXT, MSG, NOTICE, OK, PING, PING_EVERY, PM, PONG, PORT, PRIVATE,
+                    REGISTER, USERS, WELCOME, PacketReader, pack)
 
 MAX_RETRY_DELAY = 4     # giây, khoảng chờ lâu nhất giữa hai lần thử kết nối lại
 
@@ -121,63 +121,102 @@ class Connection:
             return                      # chỉ để biết server còn sống
         if msg_type == WELCOME:
             self.account = self.trying
-        elif msg_type == ERROR and fields[0] in ("KICKED", "REPLACED", "BAD_LOGIN"):
+        elif msg_type == ERROR and fields[0] in ("REPLACED", "BAD_LOGIN"):
             self.account = None         # không tự đăng nhập lại nữa
         self.on_packet(msg_type, fields)
 
 
 # ---------- Giao diện dòng lệnh ----------
 
-HELP = """Lệnh:
+HELP = """Tài khoản:
   /register <tên> <mật khẩu>   đăng ký
   /login <tên> <mật khẩu>      đăng nhập
+  /users                       mọi người, ai đang online
   /pm <tên> <nội dung>         nhắn riêng
-  /list                        ai đang online
-  /kick <tên>                  đuổi khỏi phòng (chỉ admin)
-  /help                        xem lại các lệnh
-  /quit                        thoát
-Gõ chữ bình thường rồi Enter để chat nhóm."""
+Nhóm:
+  /create <nhóm>               tạo nhóm, bạn là admin
+  /groups                      các nhóm của bạn
+  /chat <nhóm>                 chọn nhóm để chat, sau đó cứ gõ chữ rồi Enter
+  /add <tên>                   thêm người vào nhóm đang chọn (admin nhóm)
+  /kick <tên>                  đuổi người khỏi nhóm đang chọn (admin nhóm)
+  /leave                       rời nhóm đang chọn
+Khác:
+  /help  /quit"""
 
 
 def show(msg_type, fields):
     """In một gói tin nhận từ server."""
     if msg_type == CHAT:
-        print(f"[{fields[0]}] {fields[1]}")
+        print(f"[{fields[0]}] {fields[1]}: {fields[2]}")
     elif msg_type == PRIVATE:
-        print(f"[{fields[0]} -> riêng bạn] {fields[1]}")
+        print(f"[riêng] {fields[0]}: {fields[1]}")
     elif msg_type == USERS:
-        print(f"Đang online ({len(fields)}): {', '.join(fields)}")
+        names, states = fields[0::2], fields[1::2]      # tên và trạng thái nằm xen kẽ
+        print(f"Có {len(names)} người, {states.count('online')} đang online:")
+        for name, state in zip(names, states):
+            print(f"  {'●' if state == 'online' else '○'} {name}")
+    elif msg_type == GROUP:
+        print(f"  {fields[0]}: admin {fields[1]}, thành viên {fields[2]}")
     elif msg_type == NOTICE:
         print(f"* {fields[0]}")
     elif msg_type == WELCOME:
-        print(f"(xin chào {fields[0]}, vai trò: {fields[1]})")
+        print(f"(xin chào {fields[0]}! /users xem mọi người, /groups xem nhóm của bạn)")
     elif msg_type == OK:
         print(f"(OK: {fields[0]})")
     elif msg_type == ERROR:
         print(f"(LỖI {fields[0]}: {fields[1]})")
 
 
-def run_command(conn, line):
-    """Thực hiện một dòng người dùng gõ. Trả về False nếu gõ sai lệnh."""
-    if not line.startswith("/"):
-        sent = conn.send(MSG, line)
-    else:
+class CommandLine:
+    """Đổi những gì người dùng gõ thành gói tin."""
+
+    # lệnh -> (loại tin, số tham số, có kèm tên nhóm đang chọn không)
+    COMMANDS = {
+        "/register": (REGISTER, 2, False),
+        "/users":    (LIST,     0, False),
+        "/pm":       (PM,       2, False),
+        "/groups":   (GROUPS,   0, False),
+        "/create":   (CREATE,   1, False),
+        "/add":      (ADD,      1, True),
+        "/kick":     (KICK,     1, True),
+        "/leave":    (LEAVE,    0, True),
+    }
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.group = None           # nhóm đang chọn
+
+    def handle(self, line):
+        """Thực hiện một dòng. Trả về câu cần báo cho người dùng, None nếu không có gì."""
+        if not line.startswith("/"):
+            if self.group is None:
+                return "chưa chọn nhóm: /chat <nhóm> để chọn, /create <nhóm> để tạo mới"
+            return self.report(self.conn.send(MSG, self.group, line))
+
         command, *args = line.split(maxsplit=2)     # tối đa 3 phần: lệnh, tên, phần còn lại
-        if command == "/register" and len(args) == 2:
-            sent = conn.send(REGISTER, *args)
-        elif command == "/login" and len(args) == 2:
-            sent = conn.login(*args)
-        elif command == "/pm" and len(args) == 2:
-            sent = conn.send(PM, *args)
-        elif command == "/kick" and len(args) == 1:
-            sent = conn.send(KICK, *args)
-        elif command == "/list" and not args:
-            sent = conn.send(LIST)
-        else:
-            return False
-    if not sent:
-        print("(đang mất kết nối, chưa gửi được)")
-    return True
+        if command == "/login" and len(args) == 2:
+            return self.report(self.conn.login(*args))
+        if command == "/chat" and len(args) == 1:
+            self.group = args[0]
+            return f"đang chat trong nhóm {self.group}"
+
+        msg_type, arg_count, with_group = self.COMMANDS.get(command, (None, None, None))
+        if msg_type is None or len(args) != arg_count:
+            return "sai lệnh, gõ /help để xem cách dùng"
+        if with_group:
+            if self.group is None:
+                return "chưa chọn nhóm: /chat <nhóm> để chọn"
+            args = [self.group, *args]
+        sent = self.conn.send(msg_type, *args)
+        if sent and command == "/create":
+            self.group = args[0]                    # tạo xong thì chat luôn trong nhóm đó
+        elif sent and command == "/leave":
+            self.group = None
+        return self.report(sent)
+
+    @staticmethod
+    def report(sent):
+        return None if sent else "đang mất kết nối, chưa gửi được"
 
 
 def main():
@@ -191,6 +230,7 @@ def main():
     conn = Connection(args.host, args.port, show, lambda text: print(f"({text})"))
     # daemon=True: luồng chính kết thúc thì luồng này tự dừng theo
     threading.Thread(target=conn.run, daemon=True).start()
+    commands = CommandLine(conn)
 
     while True:
         try:
@@ -203,8 +243,8 @@ def main():
             print(HELP)
         elif len(line.encode("utf-8")) > MAX_TEXT:
             print(f"(dài quá {MAX_TEXT} byte, không gửi)")
-        elif line and not run_command(conn, line):
-            print("(sai lệnh, gõ /help để xem cách dùng)")
+        elif line and (answer := commands.handle(line)):
+            print(f"({answer})")
     # Chương trình kết thúc thì hệ điều hành tự đóng socket và gửi FIN cho server.
 
 
